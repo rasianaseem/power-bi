@@ -1,7 +1,7 @@
 // Renders one session (mission) for a learner, step by step.
 import { createEngine, fmt } from './engine.js';
 import { BAKERY, MEASURES, CITIES, DAYS, CAKES, PQ_RAW, PQ_WED, PQ_STEPS, dayName } from './sessions.js';
-import { PRODUCTS, SALES_RAW, SALES_COLS, SOURCES, TRANSFORMS, shapeSales, shapeChecks, runVisual, CAKE_TARGET } from './intro.js';
+import { PRODUCTS, SALES_RAW, SALES_COLS, SOURCES, TRANSFORMS, ERRV, shapeSales, shapeChecks, runVisual, CAKE_TARGET } from './intro.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eng = createEngine(BAKERY, MEASURES);
@@ -218,11 +218,21 @@ export function mountPlayer(host, session, o) {
         <p class="fb ${getOk ? 'ok' : F.src.length ? 'no' : ''}" role="status">${getOk ? 'Loaded. Sales tells you who sold what; Products tells you which ProductID is Cakes. Go to Transform.' : F.src.some(id => !SOURCES.find(x => x.id === id).need) ? 'Only load what the question needs. Extra sources slow you down.' : F.src.length ? 'Something is still missing. How will you know which product is Cakes?' : ''}</p>
         ${F.src.includes('sales') ? `<h3>Sales.xlsx, as it arrives</h3>${mini(SALES_COLS, SALES_RAW)}` : ''}
         ${F.src.includes('products') ? `<h3>Products.csv</h3>${mini(['ProductID', 'Product', 'Price'], PRODUCTS.map(p => [p.ProductID, p.Product, p.Price]))}` : ''}`;
-      if (st === 2) body = `<div class="two"><div><h3>Transform steps</h3><p class="small">Tick a step to add it to Applied Steps, as in Power Query.</p>
-        <div class="tfs">${Object.entries(TRANSFORMS).map(([k, x]) => `<label class="tf"><input type="checkbox" data-t="${k}" ${F.tf.includes(k) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</div>
-        <h3>Applied steps</h3><ol class="applied">${['Source', ...F.tf.map(k => TRANSFORMS[k].label)].map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ol>
-        <div class="box"><h3>Checks</h3><ul class="checks">${shapeChecks(t).map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${esc(l)}</li>`).join('')}</ul>${shapeOk ? '<p class="fb ok">Clean. Go to Model.</p>' : ''}</div></div>
-        <div><h3>Preview: Sales</h3>${mini(t.cols, t.rows, 10)}<p class="small">Spaces show as ·</p></div></div>`;
+      if (st === 2) {
+        const ch = shapeChecks(t), nOk = ch.filter(c => c[1]).length, ai = t.cols.indexOf('Amount');
+        const hasErr = ai >= 0 && t.rows.some(r => r[ai] === ERRV);
+        const typeOf = c => { const i = t.cols.indexOf(c); return i >= 0 && t.rows.every(r => typeof r[i] === 'number' || r[i] === ERRV || r[i] == null) && t.rows.some(r => typeof r[i] === 'number' || r[i] === ERRV) ? '123' : 'ABC'; };
+        const cellH = x => x === ERRV ? '<td class="errc">Error</td>' : x === '' || x == null ? '<td class="nullc">null</td>' : `<td>${esc(typeof x === 'string' ? x.replace(/ /g, '·') : x)}</td>`;
+        const last = t.list.length ? TRANSFORMS[t.list[t.list.length - 1]] : null;
+        const groups = ['Home', 'Transform'];
+        body = `<div class="pq-ribbon">${groups.map(g => `<div class="pq-group"><span class="small">${g}</span><div>${Object.entries(TRANSFORMS).filter(([, x]) => x.group === g).map(([k, x]) => `<button data-op="${k}" ${t.list.includes(k) ? 'disabled' : ''}><span class="col">${esc(x.col)}</span>${esc(x.label)}</button>`).join('')}</div></div>`).join('')}</div>
+          <div class="pq-fx"><b>fx</b><code>${esc(last ? last.m : '= Excel.Workbook(File.Contents("Sales.xlsx"))')}</code></div>
+          <div class="pq-main"><div class="pq-grid"><div class="scroll"><table class="pq"><thead><tr><th>#</th>${t.cols.map(c => `<th><span class="ty">${typeOf(c)}</span> ${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, 12).map((r, k) => `<tr><td class="small">${k + 1}</td>${r.map(cellH).join('')}</tr>`).join('')}</tbody></table></div><p class="small">${t.rows.length} rows, first 12 shown. Spaces show as ·</p></div>
+          <div class="pq-side"><h3>Applied steps</h3><ol class="applied steps">${['Source', ...t.list].map((k, j) => `<li><span>${j ? esc(TRANSFORMS[k].col + ': ' + TRANSFORMS[k].label) : 'Source'}</span>${j ? `<span class="mv"><button data-del="${j - 1}" aria-label="Delete step">×</button></span>` : ''}</li>`).join('')}</ol>
+            ${hasErr ? '<p class="warn">Amount shows Error. The type change ran while Amount still had ₹ or commas. Delete the Data Type step (×), replace those first, then change the type again.</p>' : ''}
+            <div class="box ${nOk === ch.length ? 'em' : ''} autocheck"><h3>Auto check · ${nOk} of ${ch.length}</h3><ul class="checks">${ch.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${esc(l)}</li>`).join('')}</ul>
+            ${shapeOk ? '<p class="fb ok">All checks passed. Your query is clean.</p><button class="btn em" id="fl-apply">Close &amp; Apply → Model</button>' : ''}</div></div></div>`;
+      }
       if (st === 3) {
         const pick = F.pick || {};
         const fld = (tb, c) => `<button class="fld ${pick[tb] === c ? 'sel' : ''} ${F.rel && c === 'ProductID' ? 'linked' : ''}" data-tb="${tb}" data-c="${c}">${esc(c)}</button>`;
@@ -257,13 +267,17 @@ export function mountPlayer(host, session, o) {
         ${ansOk ? `<div class="box"><h3>But look closer</h3><p>Chennai sells the most, but its cake sales are flat (1,250 › 1,240 › 1,230). Jaipur's grew from 620 to 960 in three days. "Most sales" and "most growth" point to different cities. Which matters more for a new oven? That is the Day 2 question.</p></div>` : ''}`;
       return { html: `<div class="pbi"><div class="pbi-top"><b>Power BI playground</b><span class="small">Sweet Crumb sales.pbix</span></div>
         <div class="pbi-tabs">${STAGES.map(([a, b], k) => `<button data-st="${k}" class="${k === st ? 'on' : ''} ${doneSt[k] ? 'done' : ''}" ${k > unlocked ? 'disabled' : ''}><i>${doneSt[k] ? '✓' : k + 1}</i><span>${a}<br><span class="small">${b}</span></span></button>`).join('')}</div>
-        <div class="pbi-body">${body}</div></div>${pollBox(s.poll)}`,
+        <div class="pbi-body">${body}</div></div>
+        <div class="box wfcheck"><h3>Workflow checklist · ${doneSt.filter(Boolean).length} of 6</h3><ul class="checks">${['Asked a clear, measurable question', 'Loaded only the data the question needs', 'Cleaned the data until every check passed', 'Connected Sales to Products in the model', 'Built a visual that answers the question', 'Answered Meera\'s question'].map((l, k) => `<li class="${doneSt[k] ? 'ok' : ''}">${doneSt[k] ? '✓' : '○'} ${l}</li>`).join('')}</ul></div>${pollBox(s.poll)}`,
         bind() {
           const keep = () => { save(); render(); };
           $$('.pbi-tabs [data-st]').forEach(b => b.addEventListener('click', () => { F.stage = +b.dataset.st; keep(); }));
           $$('#fl-ask button').forEach(b => b.addEventListener('click', () => { F.ask = +b.dataset.j; if (F.ask !== 1) logWrong('flow:ask', b.textContent); else F.stage = 1; keep(); }));
           $$('.srcs [data-s]').forEach(b => b.addEventListener('click', () => { const id = b.dataset.s, k = F.src.indexOf(id); k < 0 ? F.src.push(id) : F.src.splice(k, 1); if (SOURCES.every(x => F.src.includes(x.id) === x.need)) F.stage = 2; keep(); }));
-          $$('.tfs [data-t]').forEach(b => b.addEventListener('change', () => { const k = b.dataset.t, j = F.tf.indexOf(k); b.checked ? (j < 0 && F.tf.push(k)) : F.tf.splice(j, 1); if (k === 'noday' && b.checked) logWrong('flow:noday', k); keep(); }));
+          if (st === 2 && t.list.join() !== F.tf.join()) F.tf = t.list.slice(); // upgrade older saved steps
+          $$('.pq-ribbon [data-op]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.op; if (!F.tf.includes(k)) F.tf.push(k); if (k === 'noday') logWrong('flow:noday', k); keep(); }));
+          $$('.steps [data-del]').forEach(b => b.addEventListener('click', () => { F.tf.splice(+b.dataset.del, 1); keep(); }));
+          $('#fl-apply')?.addEventListener('click', () => { F.stage = 3; keep(); });
           $$('.model [data-tb]').forEach(b => b.addEventListener('click', () => {
             F.pick = F.pick || {}; F.pick[b.dataset.tb] = b.dataset.c; F.relMsg = '';
             if (F.pick.Sales && F.pick.Products) {

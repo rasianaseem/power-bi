@@ -25,29 +25,46 @@ export const SOURCES = [
   { id: 'photos', name: 'Instagram photos', about: 'Pictures of the cakes', need: false }
 ];
 
+// Power Query operations, grouped like the ribbon. Each click adds one Applied Step, in order.
 export const TRANSFORMS = {
-  blank:  { label: 'Remove blank rows', m: 'Table.SelectRows(Source, each not all blank)' },
-  city:   { label: 'Clean up City: trim spaces, capitalise each word', m: 'Text.Trim, Text.Proper' },
-  amount: { label: 'Change Amount to a number (drop ₹ and commas)', m: 'Table.TransformColumnTypes(...)' },
-  noday:  { label: 'Remove the Day column', m: 'Table.RemoveColumns(..., {"Day"})' }
+  blank:  { group: 'Home', col: 'Table', label: 'Remove Rows › Remove Blank Rows', m: 'Table.SelectRows(#"Prev", each not List.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_), {"", null})))' },
+  noday:  { group: 'Home', col: 'Day', label: 'Remove Columns', m: 'Table.RemoveColumns(#"Prev", {"Day"})' },
+  trim:   { group: 'Transform', col: 'City', label: 'Format › Trim', m: 'Table.TransformColumns(#"Prev", {{"City", Text.Trim}})' },
+  cap:    { group: 'Transform', col: 'City', label: 'Format › Capitalize Each Word', m: 'Table.TransformColumns(#"Prev", {{"City", Text.Proper}})' },
+  rupee:  { group: 'Transform', col: 'Amount', label: 'Replace Values: "₹" with nothing', m: 'Table.ReplaceValue(#"Prev", "₹", "", Replacer.ReplaceText, {"Amount"})' },
+  comma:  { group: 'Transform', col: 'Amount', label: 'Replace Values: "," with nothing', m: 'Table.ReplaceValue(#"Prev", ",", "", Replacer.ReplaceText, {"Amount"})' },
+  type:   { group: 'Transform', col: 'Amount', label: 'Data Type › Whole Number', m: 'Table.TransformColumnTypes(#"Prev", {{"Amount", Int64.Type}})' }
 };
+export const ERRV = { err: true };
+// Older saved progress used three combined steps.
+const OLD = { city: ['trim', 'cap'], amount: ['rupee', 'comma', 'type'] };
 
-const proper = s => s.trim().toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-// Apply the chosen transform steps. Returns { cols, rows }.
+// Apply the chosen steps in the order they were added. Returns { cols, rows }.
 export function shapeSales(steps = []) {
   let cols = SALES_COLS.slice(), rows = SALES_RAW.map(r => r.slice());
-  if (steps.includes('blank')) rows = rows.filter(r => !r.every(v => v === ''));
-  if (steps.includes('city')) rows = rows.map(r => (r[1] ? [r[0], proper(r[1]), r[2], r[3]] : r));
-  if (steps.includes('amount')) rows = rows.map(r => [r[0], r[1], r[2], r[3] === '' ? null : +String(r[3]).replace(/[₹,]/g, '')]);
-  if (steps.includes('noday')) { cols = cols.slice(1); rows = rows.map(r => r.slice(1)); }
-  return { cols, rows };
+  const list = steps.flatMap(k => OLD[k] || [k]);
+  for (const k of list) {
+    const ci = n => cols.indexOf(n), map = (n, f) => { const i = ci(n); if (i < 0) return; rows = rows.map(r => { r = r.slice(); r[i] = f(r[i]); return r; }); };
+    const txt = f => v => typeof v === 'string' ? f(v) : v;
+    if (k === 'blank') rows = rows.filter(r => !r.every(v => v === '' || v == null));
+    if (k === 'noday' && ci('Day') >= 0) { const i = ci('Day'); cols = cols.filter((c, j) => j !== i); rows = rows.map(r => r.filter((v, j) => j !== i)); }
+    if (k === 'trim') map('City', txt(v => v.trim()));
+    if (k === 'cap') map('City', txt(v => v.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())));
+    if (k === 'rupee') map('Amount', txt(v => v.replace(/₹/g, '')));
+    if (k === 'comma') map('Amount', txt(v => v.replace(/,/g, '')));
+    if (k === 'type') map('Amount', v => v === '' || v == null ? null : typeof v === 'number' || v === ERRV ? v : /^\s*\d+\s*$/.test(v) ? +v : ERRV);
+  }
+  return { cols, rows, list };
 }
 export function shapeChecks(t) {
-  const ci = t.cols.indexOf('City'), ai = t.cols.indexOf('Amount');
+  const ci = t.cols.indexOf('City'), ai = t.cols.indexOf('Amount'), R = t.rows.filter(r => !r.every(v => v === '' || v == null));
+  const city = R.map(r => r[ci]), amt = R.map(r => r[ai]);
   return [
-    ['No blank rows', !t.rows.some(r => r.every(v => v === '' || v == null))],
-    ['City has exactly 3 values: Chennai, Pune, Jaipur', new Set(t.rows.map(r => r[ci])).size === 3 && t.rows.every(r => CITIES.includes(r[ci]))],
-    ['Amount is a number, so Power BI can add it up', t.rows.every(r => typeof r[ai] === 'number')],
+    ['No blank rows', R.length === t.rows.length],
+    ['City has no extra spaces', city.every(v => typeof v === 'string' && v === v.trim())],
+    ['City is spelled one way: Chennai, Pune, Jaipur', city.every(v => CITIES.includes(v))],
+    ['Amount has no ₹ signs or commas', amt.every(v => v !== ERRV && (typeof v !== 'string' || !/[₹,]/.test(v)))],
+    ['Amount is a whole number, with no errors', amt.every(v => typeof v === 'number')],
     ['Every column you might need is kept', t.cols.length === 4]
   ];
 }
