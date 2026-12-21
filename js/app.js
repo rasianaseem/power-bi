@@ -91,7 +91,8 @@ async function homeView() {
 }
 
 /* ================= Mission player (open to everyone) ================= */
-async function missionView(id) {
+async function missionView(ref) {
+  const [id, jump] = ref.split('~');
   const s = sessionById(id);
   if (!s) { location.hash = '#home'; return; }
   app.innerHTML = `<div id="livebar" class="livebar"></div><div class="wrap" id="ph"></div>`;
@@ -110,6 +111,7 @@ async function missionView(id) {
     otherVote: async pid => { for (const x of SESSIONS) { const p = await store.getProgress(x.id).catch(() => null); if (p && p.votes && p.votes[pid] != null) return p.votes[pid]; } return null; },
     onStep: () => paintLive()
   });
+  if (jump != null && !isNaN(+jump)) player.goto(+jump);
   addEventListener('pagehide', () => pending && flush(), { once: true });
   function paintLive() {
     const bar = $('#livebar'); if (!bar || !player) return;
@@ -200,7 +202,9 @@ async function presentView(liveId) {
     if (st.code) html += `<pre class="big">${esc(st.code)}</pre>`;
     if (st.ladder) html += `<div class="ladder">${st.ladder.map((x, k) => `<div class="rung r${k}"><span class="small">${k + 1}. ${esc(x.k)}</span><b>${esc(x.v)}</b></div>`).join('')}</div>`;
     else if (st.points) html += `<ul class="points">${st.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (st.kind === 'flow') html += `<p class="lead">Demo it: open this mission on your own screen and drive the playground while learners follow on theirs.</p>`;
+    const tryIt = `#m-${s.id}~${live.step ?? 0}`;
+    if (st.kind === 'flow') html += `<p><a class="btn em big" href="${tryIt}" target="_blank" rel="noopener">Open the playground ↗</a></p><p class="lead">It opens in a new tab. Drive it on the shared screen while learners follow on theirs, then come back here for the poll.</p>`;
+    else html += `<p><a class="link light" href="${tryIt}" target="_blank" rel="noopener">Open this step as learners see it ↗</a></p>`;
     if (st.broken) html += `<pre class="big">${esc(st.broken)}</pre><p class="lead">Ask the room: what is this measure really adding up?</p>`;
     if (st.kind === 'pq' && st.fix) html += `<p class="lead">Ask the room: which step breaks Amount, and why?</p>`;
     if (st.poll) {
