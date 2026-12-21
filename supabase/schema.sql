@@ -132,6 +132,19 @@ create policy "votes insert" on public.votes for insert with check (user_id = au
 drop policy if exists "votes update" on public.votes;
 create policy "votes update" on public.votes for update using (user_id = auth.uid()) with check (user_id = auth.uid());
 
+-- ============ Table access ============
+-- New Supabase projects don't always give the app's roles access to tables made in SQL.
+-- Row-level security above still decides which rows each person can see or change.
+grant usage on schema public to anon, authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.live_sessions to authenticated;
+grant select, insert, delete on public.assignments to authenticated;
+grant select, insert, update on public.progress to authenticated;
+grant select, insert, update on public.live_state to authenticated;
+grant select, insert, update on public.votes to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.is_assigned(uuid) to authenticated;
+
 -- ============ Live updates ============
 -- Lets the app hear new sessions, live steps and votes without reloading.
 do $$ begin
