@@ -1,7 +1,7 @@
 import { store } from './store.js';
 import { SESSIONS, sessionById } from './sessions.js';
 import { mountPlayer, esc, progressSummary } from './player.js';
-import { WORKSHOP_TITLE } from './config.js';
+import { WORKSHOP_TITLE, SUPABASE_URL } from './config.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 // Label table cells so narrow screens can show rows as stacked cards.
@@ -16,6 +16,7 @@ function header() {
   $('#out')?.addEventListener('click', async () => { await store.signOut(); me = null; location.hash = '#login'; route(); });
   $('#who').querySelectorAll('a').forEach(a => a.addEventListener('click', () => { if (a.getAttribute('href') === location.hash) { lastKey = ''; route(); } }));
   $('#demo').hidden = store.mode !== 'demo';
+  if (store.mode === 'demo' && SUPABASE_URL) $('#demo').textContent = 'Couldn\'t reach the workshop server, so nothing will be saved for others to see. Check your connection and reload the page.';
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3500); }
 

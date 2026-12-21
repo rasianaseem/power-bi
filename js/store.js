@@ -5,7 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 // The Supabase library loads only when the site is configured to use it.
 let supabaseLib = null;
 if (SUPABASE_URL && SUPABASE_ANON_KEY) {
-  try { supabaseLib = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'); }
+  try { supabaseLib = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm'); }
   catch (e) { console.error('Could not load Supabase', e); }
 }
 const hasSupabase = !!supabaseLib;
