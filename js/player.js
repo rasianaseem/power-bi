@@ -1,11 +1,12 @@
 // Renders one session (mission) for a learner, step by step.
 import { createEngine, fmt } from './engine.js';
-import { BAKERY, MEASURES, CITIES, DAYS, CAKES, PQ_RAW, PQ_WED, PQ_STEPS } from './sessions.js';
+import { BAKERY, MEASURES, CITIES, DAYS, CAKES, PQ_RAW, PQ_WED, PQ_STEPS, dayName } from './sessions.js';
+import { PRODUCTS, SALES_RAW, SALES_COLS, SOURCES, TRANSFORMS, shapeSales, shapeChecks, runVisual, CAKE_TARGET } from './intro.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eng = createEngine(BAKERY, MEASURES);
 
-export const blankProgress = () => ({ step: 0, done: {}, votes: {}, checks: {}, pq: {}, fix: {}, chart: {}, titles: {}, whatif: 0, note: null, wrong: [], at: 0 });
+export const blankProgress = () => ({ step: 0, done: {}, votes: {}, checks: {}, pq: {}, fix: {}, chart: {}, titles: {}, whatif: 0, sort: {}, order: {}, flow: {}, note: null, wrong: [], at: 0 });
 
 /* ================= Power Query simulator ================= */
 const ERR = { err: true };
@@ -157,6 +158,127 @@ export function mountPlayer(host, session, o) {
 
   /* ----- step renderers ----- */
   const R = {
+    concept(s, i) {
+      return { html: `<div class="ladder">${s.ladder.map((x, k) => `<div class="rung r${k}"><span class="small">${k + 1}. ${esc(x.k)}</span><b>${esc(x.v)}</b><span class="small">${esc(x.note)}</span></div>`).join('')}</div>
+        <div class="two"><div>${pollBox(s.poll)}</div><div class="box"><h3>Why it matters</h3><p>A report full of numbers is information. It becomes useful when someone can say "so we should…". In this workshop every task ends with a decision for Meera, owner of Sweet Crumb Bakery.</p></div></div>`,
+        bind() { bindPoll(s.poll, () => markDone(i)); } };
+    },
+    sort(s, i) {
+      const a = P.sort[i] ||= {};
+      return { html: `<div class="two"><div>${s.items.map((it, k) => { const v = a[k];
+          return `<div class="box sortq"><p><b>${esc(it.q)}</b></p><div class="opts">${s.groups.map((g, j) => `<button data-k="${k}" data-j="${j}" class="${v == null ? '' : j === it.ans ? 'right' : v === j ? 'wrong' : ''}">${esc(g)}</button>`).join('')}</div></div>`; }).join('')}</div>
+        <div><div class="box"><h3>The four kinds</h3><ol class="kinds">${s.groups.map((g, j) => `<li><b>${esc(g)}</b> <span class="small">${['Descriptive: totals, counts, trends', 'Diagnostic: drill down to find causes', 'Predictive: forecasts from past patterns', 'Prescriptive: a recommended action'][j]}</span></li>`).join('')}</ol>
+          <p class="small" id="so-n">${Object.keys(a).filter(k => a[k] === s.items[k].ans).length} of ${s.items.length} sorted correctly.</p></div>${pollBox(s.poll)}</div></div>`,
+        bind() {
+          $$('.sortq [data-k]').forEach(b => b.addEventListener('click', () => {
+            const k = +b.dataset.k, j = +b.dataset.j; a[k] = j; if (j !== s.items[k].ans) logWrong('sort:' + k, s.groups[j]);
+            if (s.items.every((it, n) => a[n] === it.ans)) markDone(i); save(); render();
+          }));
+          bindPoll(s.poll);
+        } };
+    },
+    order(s, i) {
+      const list = P.order[i] ||= s.start.slice(), ok = list.every((v, k) => v === k);
+      return { html: `<div class="two"><div><div class="box ${ok ? 'em' : ''}"><h3>${ok ? 'The analytics workflow' : 'Put the stages in order'}</h3>
+          <ol class="applied flow-order">${list.map((v, k) => `<li class="${ok ? 'okrow' : ''}"><span><b>${esc(s.stages[v].k)}</b>${ok ? `<br><span class="small">In Power BI: ${esc(s.stages[v].pbi)}</span>` : ''}</span>${ok ? '' : `<span class="mv"><button data-a="up" data-k="${k}" aria-label="Move up" ${k === 0 ? 'disabled' : ''}>↑</button><button data-a="dn" data-k="${k}" aria-label="Move down" ${k === list.length - 1 ? 'disabled' : ''}>↓</button></span>`}</li>`).join('')}</ol>
+          ${ok ? '<p class="fb ok">Right. This is the path you will follow in the playground next, and across the three days.</p>' : '<div class="row"><button class="btn em" id="or-go">Check order</button></div><p class="fb" id="or-fb" role="status"></p>'}</div></div>
+        <div>${pollBox(s.poll)}<div class="box"><h3>Across the workshop</h3><ul><li><b>Day 1:</b> get and clean data</li><li><b>Day 2:</b> model and calculate</li><li><b>Day 3:</b> visualise, decide and share</li></ul></div></div></div>`,
+        bind() {
+          if (ok) markDone(i);
+          $$('.flow-order [data-a]').forEach(b => b.addEventListener('click', () => {
+            const k = +b.dataset.k, m = b.dataset.a === 'up' ? k - 1 : k + 1; [list[k], list[m]] = [list[m], list[k]]; save(); render();
+          }));
+          $('#or-go')?.addEventListener('click', () => {
+            if (list.every((v, k) => v === k)) { markDone(i); save(); render(); return; }
+            const wrong = list.filter((v, k) => v !== k).length; logWrong('order', list.join(','));
+            const fb = $('#or-fb'); fb.className = 'fb no'; fb.textContent = `${wrong} stage${wrong === 1 ? ' is' : 's are'} out of place. Hint: you can't clean data you haven't got, and you can't chart a total you haven't calculated.`;
+          });
+          bindPoll(s.poll);
+        } };
+    },
+    flow(s, i) {
+      const F = P.flow[i] ||= { stage: 0, src: [], tf: [], rel: false, vis: { type: 'bar', axis: '', val: 'sum', filt: '' } };
+      const t = shapeSales(F.tf), shapeOk = shapeChecks(t).every(c => c[1]);
+      const askOk = F.ask === 1, getOk = SOURCES.every(x => F.src.includes(x.id) === x.need);
+      const res = runVisual(t, F.rel, F.vis), v = F.vis;
+      const visOk = F.rel && ['bar', 'table'].includes(v.type) && v.axis === 'City' && v.val === 'sum' && v.filt === 'Cakes' && res.keys.every((k, j) => CAKE_TARGET[k] === res.vals[j]);
+      const ansOk = F.ans === 'Chennai';
+      const unlocked = !askOk ? 0 : !getOk ? 1 : !shapeOk ? 2 : !visOk ? 4 : 5;
+      const STAGES = [['Ask', 'The question'], ['Get data', 'Home › Get data'], ['Transform', 'Power Query'], ['Model', 'Model view'], ['Report', 'Report view'], ['Answer', 'Decide']];
+      const doneSt = [askOk, getOk, shapeOk, F.rel, visOk, ansOk];
+      let st = Math.min(F.stage || 0, unlocked);
+      const sel = (id, opts, val) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${val === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+      const mini = (cols, rows, n = 8) => `<div class="scroll"><table class="pq"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, n).map(r => `<tr>${r.map(x => x === '' || x == null ? '<td class="nullc">blank</td>' : `<td>${esc(typeof x === 'string' ? x.replace(/ /g, '·') : x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="small">${rows.length} rows${rows.length > n ? `, first ${n} shown` : ''}.</p>`;
+      let body = '';
+      if (st === 0) body = `<div class="brief"><h3>Message from Meera, owner of Sweet Crumb Bakery</h3><p>"We bake bread, cakes and drinks in three cities. I want to know where people buy our cakes, so I know where demand is."</p></div>
+        <div class="box"><h3>Turn it into a clear question</h3><p>A good analytics question names what to measure and how to compare it. Which one will you answer?</p><div class="opts col" id="fl-ask">${['Show me some charts about our sales', 'Which city sells the most cakes, in rupees?', 'Is our data any good?'].map((q, j) => `<button data-j="${j}" class="${F.ask == null ? '' : j === 1 ? 'right' : F.ask === j ? 'wrong' : ''}">${esc(q)}</button>`).join('')}</div>
+        ${F.ask != null ? `<p class="fb ${askOk ? 'ok' : 'no'}">${askOk ? 'Right. It names the measure (cake sales in rupees) and the comparison (by city). Go to Get data.' : 'Too vague to answer with one number. Pick the one that says what to measure and how to compare.'}</p>` : ''}</div>`;
+      if (st === 1) body = `<p>Power BI can connect to files, databases and online services. Pick only the sources that help answer: <b>which city sells the most cakes?</b></p>
+        <div class="srcs">${SOURCES.map(x => `<button data-s="${x.id}" class="src ${F.src.includes(x.id) ? 'sel' : ''}"><b>${esc(x.name)}</b><span class="small">${esc(x.about)}</span></button>`).join('')}</div>
+        <p class="fb ${getOk ? 'ok' : F.src.length ? 'no' : ''}" role="status">${getOk ? 'Loaded. Sales tells you who sold what; Products tells you which ProductID is Cakes. Go to Transform.' : F.src.some(id => !SOURCES.find(x => x.id === id).need) ? 'Only load what the question needs. Extra sources slow you down.' : F.src.length ? 'Something is still missing. How will you know which product is Cakes?' : ''}</p>
+        ${F.src.includes('sales') ? `<h3>Sales.xlsx, as it arrives</h3>${mini(SALES_COLS, SALES_RAW)}` : ''}
+        ${F.src.includes('products') ? `<h3>Products.csv</h3>${mini(['ProductID', 'Product', 'Price'], PRODUCTS.map(p => [p.ProductID, p.Product, p.Price]))}` : ''}`;
+      if (st === 2) body = `<div class="two"><div><h3>Transform steps</h3><p class="small">Tick a step to add it to Applied Steps, as in Power Query.</p>
+        <div class="tfs">${Object.entries(TRANSFORMS).map(([k, x]) => `<label class="tf"><input type="checkbox" data-t="${k}" ${F.tf.includes(k) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</div>
+        <h3>Applied steps</h3><ol class="applied">${['Source', ...F.tf.map(k => TRANSFORMS[k].label)].map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ol>
+        <div class="box"><h3>Checks</h3><ul class="checks">${shapeChecks(t).map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${esc(l)}</li>`).join('')}</ul>${shapeOk ? '<p class="fb ok">Clean. Go to Model.</p>' : ''}</div></div>
+        <div><h3>Preview: Sales</h3>${mini(t.cols, t.rows, 10)}<p class="small">Spaces show as ·</p></div></div>`;
+      if (st === 3) {
+        const pick = F.pick || {};
+        const fld = (tb, c) => `<button class="fld ${pick[tb] === c ? 'sel' : ''} ${F.rel && c === 'ProductID' ? 'linked' : ''}" data-tb="${tb}" data-c="${c}">${esc(c)}</button>`;
+        body = `<p>Sales has ProductID but not the product name. Products has both. Connect the two tables by clicking the matching column in each.</p>
+        <div class="model"><div class="tbl"><b>Sales</b>${t.cols.map(c => fld('Sales', c)).join('')}</div>
+        <div class="wire ${F.rel ? 'on' : ''}" aria-label="${F.rel ? 'Relationship on ProductID' : 'No relationship'}">${F.rel ? '<span>* ── 1</span><span class="small">ProductID</span>' : '<span class="small">no relationship</span>'}</div>
+        <div class="tbl"><b>Products</b>${['ProductID', 'Product', 'Price'].map(c => fld('Products', c)).join('')}</div></div>
+        <p class="fb ${F.rel ? 'ok' : F.relMsg ? 'no' : ''}" role="status">${F.rel ? 'Connected: one product, many sales rows (one-to-many). Now a filter on Product can reach Sales. Go to Report.' : esc(F.relMsg || '')}</p>
+        ${F.rel ? '<button class="btn ghost" id="fl-unrel">Delete relationship (to experiment)</button>' : '<p class="small">You can also skip to Report and come back. See what happens.</p>'}`;
+      }
+      if (st === 4) {
+        const mx = Math.max(1, ...res.vals);
+        const vis = v.type === 'card' || !v.axis ? `<div class="card1"><b>${v.val === 'count' ? res.total : '₹' + fmt(res.total)}</b><span class="small">${v.val === 'count' ? 'Count of Amount' : 'Sum of Amount'}${v.filt ? ' · ' + esc(v.filt) : ''}</span></div>`
+          : v.type === 'table' ? `<table><thead><tr><th>${esc(v.axis)}</th><th>${v.val === 'count' ? 'Count of Amount' : 'Sum of Amount'}</th></tr></thead><tbody>${res.keys.map((k, j) => `<tr><td>${esc(k)}</td><td>${fmt(res.vals[j])}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td>${fmt(res.total)}</td></tr></tbody></table>`
+          : `<div class="hbars">${res.keys.map((k, j) => `<div><span>${esc(k)}</span><i style="width:${res.vals[j] / mx * 100}%"></i><b>${v.val === 'count' ? res.vals[j] : '₹' + fmt(res.vals[j])}</b></div>`).join('')}</div>`;
+        const tips = [];
+        if (v.type === 'card') tips.push('A card shows one number. To compare cities, use a bar chart or a table.');
+        else if (v.axis !== 'City') tips.push('Meera\'s question compares cities. What goes on the axis?');
+        if (v.val === 'count') tips.push('Count of Amount counts rows. Meera asked about rupees, so use Sum.');
+        if (!v.filt) tips.push('This includes bread and drinks. Meera asked about cakes only.');
+        else if (v.filt !== 'Cakes') tips.push(`You're looking at ${v.filt}. Meera asked about cakes.`);
+        else if (!F.rel) tips.push('You filtered to Cakes, but the numbers are the same as with no filter. The filter on Products isn\'t reaching Sales. Is there a relationship in Model view?');
+        body = `<div class="two"><div class="pane"><h3>Visualizations</h3>
+          <label for="fl-type">Visual</label>${sel('fl-type', [['bar', 'Bar chart'], ['table', 'Table'], ['card', 'Card']], v.type)}
+          <label for="fl-axis">Axis / rows</label>${sel('fl-axis', [['', '(empty)'], ['City', 'Sales › City'], ['Day', 'Sales › Day'], ['Product', 'Products › Product']], v.axis)}
+          <label for="fl-val">Values</label>${sel('fl-val', [['sum', 'Sum of Sales › Amount'], ['count', 'Count of Sales › Amount']], v.val)}
+          <label for="fl-filt">Filter: Products › Product</label>${sel('fl-filt', [['', 'All'], ['Bread', 'Bread'], ['Cakes', 'Cakes'], ['Drinks', 'Drinks']], v.filt)}</div>
+          <div><h3>Canvas</h3><div class="canvas">${vis}</div><p class="fb ${visOk ? 'ok' : tips.length ? 'no' : ''}" role="status">${visOk ? 'That answers the question. Go to Answer.' : esc(tips[0] || '')}</p></div></div>`;
+      }
+      if (st === 5) body = `<div class="box em"><h3>Which city sells the most cakes?</h3><div class="opts" id="fl-ans">${CITIES.map(c => `<button data-c="${c}" class="${F.ans == null ? '' : c === 'Chennai' ? 'right' : F.ans === c ? 'wrong' : ''}">${c}</button>`).join('')}</div>
+        ${F.ans ? `<p class="fb ${ansOk ? 'ok' : 'no'}">${ansOk ? 'Right: Chennai, ₹3,720 over three days. You ran the whole workflow: ask, get, clean, model, visualise, answer.' : 'Look at the chart again: whose bar is longest?'}</p>` : ''}</div>
+        ${ansOk ? `<div class="box"><h3>But look closer</h3><p>Chennai sells the most, but its cake sales are flat (1,250 › 1,240 › 1,230). Jaipur's grew from 620 to 960 in three days. "Most sales" and "most growth" point to different cities. Which matters more for a new oven? That is the Day 2 question.</p></div>` : ''}`;
+      return { html: `<div class="pbi"><div class="pbi-top"><b>Power BI playground</b><span class="small">Sweet Crumb sales.pbix</span></div>
+        <div class="pbi-tabs">${STAGES.map(([a, b], k) => `<button data-st="${k}" class="${k === st ? 'on' : ''} ${doneSt[k] ? 'done' : ''}" ${k > unlocked ? 'disabled' : ''}><i>${doneSt[k] ? '✓' : k + 1}</i><span>${a}<br><span class="small">${b}</span></span></button>`).join('')}</div>
+        <div class="pbi-body">${body}</div></div>${pollBox(s.poll)}`,
+        bind() {
+          const keep = () => { save(); render(); };
+          $$('.pbi-tabs [data-st]').forEach(b => b.addEventListener('click', () => { F.stage = +b.dataset.st; keep(); }));
+          $$('#fl-ask button').forEach(b => b.addEventListener('click', () => { F.ask = +b.dataset.j; if (F.ask !== 1) logWrong('flow:ask', b.textContent); else F.stage = 1; keep(); }));
+          $$('.srcs [data-s]').forEach(b => b.addEventListener('click', () => { const id = b.dataset.s, k = F.src.indexOf(id); k < 0 ? F.src.push(id) : F.src.splice(k, 1); if (SOURCES.every(x => F.src.includes(x.id) === x.need)) F.stage = 2; keep(); }));
+          $$('.tfs [data-t]').forEach(b => b.addEventListener('change', () => { const k = b.dataset.t, j = F.tf.indexOf(k); b.checked ? (j < 0 && F.tf.push(k)) : F.tf.splice(j, 1); if (k === 'noday' && b.checked) logWrong('flow:noday', k); keep(); }));
+          $$('.model [data-tb]').forEach(b => b.addEventListener('click', () => {
+            F.pick = F.pick || {}; F.pick[b.dataset.tb] = b.dataset.c; F.relMsg = '';
+            if (F.pick.Sales && F.pick.Products) {
+              if (F.pick.Sales === 'ProductID' && F.pick.Products === 'ProductID') F.rel = true;
+              else { F.relMsg = `Sales[${F.pick.Sales}] and Products[${F.pick.Products}] don't hold the same values, so they can't be matched. Find the column the two tables share.`; logWrong('flow:rel', F.pick.Sales + '-' + F.pick.Products); }
+              F.pick = {};
+            }
+            keep();
+          }));
+          $('#fl-unrel')?.addEventListener('click', () => { F.rel = false; keep(); });
+          ['type', 'axis', 'val', 'filt'].forEach(k => $('#fl-' + k)?.addEventListener('change', e => { F.vis[k] = e.target.value; keep(); }));
+          $$('#fl-ans [data-c]').forEach(b => b.addEventListener('click', () => { F.ans = b.dataset.c; if (F.ans === 'Chennai') markDone(i); else logWrong('flow:ans', F.ans); keep(); }));
+          bindPoll(s.poll);
+        } };
+    },
     brief(s, i) {
       const prev = s.preview === 'raw' ? tableHTML(PQ_RAW, 10) :
         `<div class="scroll"><table class="stack"><thead><tr><th>Day</th><th>City</th><th>Category</th><th>Amount (₹)</th><th>Qty</th></tr></thead><tbody>${BAKERY.filter(r => r.Day === 'Mon').map(r => `<tr><td>${r.Day}</td><td>${r.City}</td><td>${r.Category}</td><td>${r.Amount}</td><td>${r.Qty}</td></tr>`).join('')}</tbody></table></div><p class="small">Monday rows shown. 27 rows in all, Monday to Wednesday.</p>`;
@@ -313,7 +435,7 @@ export function mountPlayer(host, session, o) {
 
   function render() {
     const s = steps[cur], r = R[s.kind](s, cur);
-    $('#pl-step').innerHTML = `<p class="kicker">Day ${session.day} · Step ${cur + 1} of ${steps.length}</p><h1>${esc(s.title)}</h1><p class="lead">${esc(s.lead)}</p>${r.html}
+    $('#pl-step').innerHTML = `<p class="kicker">${esc(dayName(session))} · Step ${cur + 1} of ${steps.length}</p><h1>${esc(s.title)}</h1><p class="lead">${esc(s.lead)}</p>${r.html}
       <div class="nav"><button class="btn ghost" id="bk" ${cur === 0 ? 'disabled' : ''}>← Back</button><button class="btn em" id="nx">${cur === steps.length - 1 ? 'Back to home' : 'Next step →'}</button></div>`;
     r.bind();
     $('#bk').addEventListener('click', () => goto(cur - 1));

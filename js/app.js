@@ -1,5 +1,5 @@
 import { store } from './store.js';
-import { SESSIONS, sessionById } from './sessions.js';
+import { SESSIONS, sessionById, dayName } from './sessions.js';
 import { mountPlayer, esc, progressSummary } from './player.js';
 import { WORKSHOP_TITLE, SUPABASE_URL } from './config.js';
 
@@ -68,7 +68,7 @@ async function homeView() {
     const prog = await Promise.all(SESSIONS.map(s => store.getProgress(s.id).catch(() => null)));
     if (!$('#cards')) return;
     $('#cards').innerHTML = SESSIONS.map((s, k) => { const p = progressSummary(s, prog[k]);
-      return `<a class="scard" href="#m-${s.id}"><span class="day">Day ${s.day}</span><h2>${esc(s.title)}</h2><p>${esc(s.summary)}</p>
+      return `<a class="scard" href="#m-${s.id}"><span class="day">${dayName(s)}</span><h2>${esc(s.title)}</h2><p>${esc(s.summary)}</p>
         <div class="meter"><i style="width:${p.n / p.of * 100}%"></i></div><span class="small">${p.n ? `${p.n} of ${p.of} steps done` : 'Not started'}</span></a>`; }).join('');
   };
   const paintLives = async () => {
@@ -79,7 +79,7 @@ async function homeView() {
       if (!$('#lives')) return;
       if (isAdmin()) { $('#lives').innerHTML = '<p class="small">You run live sessions from <a href="#admin">Admin</a>.</p>'; return; }
       $('#lives').innerHTML = lives.length ? `<div class="lives">${lives.map((l, k) => { const s = sessionById(l.mission_id), on = states[k] && states[k].step != null;
-        return `<div class="lrow ${on ? 'on' : ''}"><div><b>${esc(l.title)}</b><span class="small">${esc(when(l.starts_at))} · Day ${s ? s.day : '?'}: ${esc(s ? s.title : '')}</span></div>${on ? '<span class="livebadge static">Live now</span>' : ''}<a class="btn ${on ? 'em' : 'ghost'}" href="#m-${esc(l.mission_id)}">${on ? 'Join' : 'Open'}</a></div>`; }).join('')}</div>`
+        return `<div class="lrow ${on ? 'on' : ''}"><div><b>${esc(l.title)}</b><span class="small">${esc(when(l.starts_at))} · ${dayName(s)}: ${esc(s ? s.title : '')}</span></div>${on ? '<span class="livebadge static">Live now</span>' : ''}<a class="btn ${on ? 'em' : 'ghost'}" href="#m-${esc(l.mission_id)}">${on ? 'Join' : 'Open'}</a></div>`; }).join('')}</div>`
         : '<div class="empty small-empty"><p>No live sessions yet. When your trainer adds you to one, it shows up here by itself.</p></div>';
     } catch (e) { $('#lives').innerHTML = `<p class="fb no">Couldn't load live sessions: ${esc(e.message)}</p>`; }
   };
@@ -133,14 +133,14 @@ async function adminView() {
     <h2>New live session</h2>
     <form class="newlive" id="nl" novalidate>
       <div><label for="nl-t">Title</label><input id="nl-t" placeholder="e.g. Batch A, Day 1 live" maxlength="80"></div>
-      <div><label for="nl-m">Learning day</label><select id="nl-m">${SESSIONS.map(s => `<option value="${s.id}">Day ${s.day}: ${esc(s.title)}</option>`).join('')}</select></div>
+      <div><label for="nl-m">Learning day</label><select id="nl-m">${SESSIONS.map(s => `<option value="${s.id}">${dayName(s)}: ${esc(s.title)}</option>`).join('')}</select></div>
       <div><label for="nl-w">Date and time</label><input id="nl-w" type="datetime-local"></div>
       <div><button class="btn em" type="submit">Create</button></div>
     </form><p class="fb no" id="nl-err" role="alert"></p>
     <h2>Live sessions</h2><div class="cards" id="ad-s"></div>
     <div class="row between"><h2>Learners</h2>${store.mode === 'demo' ? '<button class="btn ghost" id="ad-sample">Add 3 sample learners</button>' : ''}</div>
     <div id="ad-l"><p class="small">Loading…</p></div>
-    <h2>Learning content</h2><div class="row">${SESSIONS.map(s => `<a class="btn ghost" href="#m-${s.id}">Preview Day ${s.day}</a>`).join('')}</div></div>`;
+    <h2>Learning content</h2><div class="row">${SESSIONS.map(s => `<a class="btn ghost" href="#m-${s.id}">Preview ${dayName(s)}</a>`).join('')}</div></div>`;
   const paint = async () => {
     if (!$('#ad-l')) return;
     let people = [], asg = [], prog = [], lives = [];
@@ -150,14 +150,14 @@ async function adminView() {
     const has = (u, s) => asg.some(a => a.user_id === u && a.session_id === s);
     const learners = people.filter(p => p.role !== 'admin');
     $('#ad-s').innerHTML = lives.length ? lives.map(l => { const s = sessionById(l.mission_id), n = learners.filter(x => has(x.id, l.id)).length;
-      return `<div class="scard"><span class="day">Day ${s ? s.day : '?'} · ${esc(when(l.starts_at))}</span><h2>${esc(l.title)}</h2><p>${esc(s ? s.title : '')}</p><p class="small">${n} of ${learners.length} learners added</p>
+      return `<div class="scard"><span class="day">${dayName(s)} · ${esc(when(l.starts_at))}</span><h2>${esc(l.title)}</h2><p>${esc(s ? s.title : '')}</p><p class="small">${n} of ${learners.length} learners added</p>
         <div class="row"><a class="btn em" href="#present-${esc(l.id)}">Present</a><button class="btn ghost" data-all="${esc(l.id)}" ${learners.length && n < learners.length ? '' : 'disabled'}>Add everyone</button><button class="btn ghost" data-del="${esc(l.id)}">Delete</button></div></div>`; }).join('')
       : '<div class="empty small-empty"><p>No live sessions yet. Create one above.</p></div>';
     const prg = (u, sid, of) => { const pr = prog.find(x => x.user_id === u && x.session_id === sid); return pr ? Object.keys(pr.data?.done || {}).length : 0; };
     $('#ad-l').innerHTML = people.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Role</th><th>Learning progress</th>${lives.map(l => `<th>${esc(l.title)}</th>`).join('')}</tr></thead><tbody>
       ${people.map(p => `<tr><td>${esc(p.name)}${p.id === me.id ? ' (you)' : ''}<br><span class="small">${esc(p.email)}</span></td>
         <td><select data-role="${esc(p.id)}" aria-label="Role for ${esc(p.name)}" ${p.id === me.id ? 'disabled' : ''}><option value="learner" ${p.role !== 'admin' ? 'selected' : ''}>Learner</option><option value="admin" ${p.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
-        <td class="small">${SESSIONS.map(s => `D${s.day} ${prg(p.id, s.id)}/${s.steps.length}`).join(' · ')}</td>
+        <td class="small">${SESSIONS.map(s => `${s.label || 'D' + s.day} ${prg(p.id, s.id)}/${s.steps.length}`).join(' · ')}</td>
         ${lives.map(l => p.role === 'admin' ? '<td class="small">Presenter</td>' : `<td><label class="tick"><input type="checkbox" data-u="${esc(p.id)}" data-s="${esc(l.id)}" ${has(p.id, l.id) ? 'checked' : ''}> ${has(p.id, l.id) ? 'Added' : 'Add'}</label></td>`).join('')}</tr>`).join('')}
       </tbody></table></div>` : '<div class="empty"><p>No one has signed up yet. Share this page\'s link so learners can create an account.</p></div>';
     $$('[data-u]').forEach(c => c.addEventListener('change', async () => { c.disabled = true; try { await store.setAssigned(c.dataset.u, c.dataset.s, c.checked); toast(c.checked ? 'Added. The learner sees this live session now.' : 'Removed from the live session.'); } catch (e) { toast(e.message); } paint(); }));
@@ -187,7 +187,7 @@ async function presentView(liveId) {
   let live = await store.getLive(id).catch(() => null) || { step: 0, poll: null, reveal: false };
   if (live.step == null) live = { step: 0, poll: null, reveal: false };
   await store.setLive(id, live).catch(e => toast('Couldn\'t start the live session: ' + e.message));
-  app.innerHTML = `<div class="stage"><div class="row between"><a class="link light" href="#admin">← Admin</a><span class="small light">${esc(ls.title)} · Day ${s.day}: ${esc(s.title)}</span></div><div class="ctl" id="pr-steps"></div><div id="pr-body"></div></div>`;
+  app.innerHTML = `<div class="stage"><div class="row between"><a class="link light" href="#admin">← Admin</a><span class="small light">${esc(ls.title)} · ${dayName(s)}: ${esc(s.title)}</span></div><div class="ctl" id="pr-steps"></div><div id="pr-body"></div></div>`;
   const set = async patch => { live = Object.assign({}, live, patch); paint(); try { await store.setLive(id, live); } catch (e) { toast('Learners didn\'t get that update: ' + e.message); } };
   async function paint() {
     if (!$('#pr-steps')) return;
@@ -198,6 +198,9 @@ async function presentView(liveId) {
     let html = `<h1>${esc(st.title)}</h1><p class="lead">${esc(st.lead)}</p>`;
     if (st.message) html += `<blockquote>"${esc(st.message)}"<cite>${esc(st.from)}</cite></blockquote>`;
     if (st.code) html += `<pre class="big">${esc(st.code)}</pre>`;
+    if (st.ladder) html += `<div class="ladder">${st.ladder.map((x, k) => `<div class="rung r${k}"><span class="small">${k + 1}. ${esc(x.k)}</span><b>${esc(x.v)}</b></div>`).join('')}</div>`;
+    else if (st.points) html += `<ul class="points">${st.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    if (st.kind === 'flow') html += `<p class="lead">Demo it: open this mission on your own screen and drive the playground while learners follow on theirs.</p>`;
     if (st.broken) html += `<pre class="big">${esc(st.broken)}</pre><p class="lead">Ask the room: what is this measure really adding up?</p>`;
     if (st.kind === 'pq' && st.fix) html += `<p class="lead">Ask the room: which step breaks Amount, and why?</p>`;
     if (st.poll) {

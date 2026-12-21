@@ -67,10 +67,11 @@ Sign out and back in. You'll see **Admin**. From there you can make other traine
 | `js/app.js` | Sign-up, sign-in, home, admin and presenter screens |
 | `js/player.js` | The learner's step-by-step session player |
 | `js/sessions.js` | All learning content and data: edit this to change the missions |
+| `js/intro.js` | Data and logic for the Intro mission's Power BI workflow playground |
 | `js/engine.js` | The DAX playground interpreter |
 | `js/store.js` | Data layer: Supabase or demo mode |
 | `supabase/schema.sql` | Database tables and security rules |
 
 ## Adding a new learning day
 
-Add an object to `SESSIONS` in `js/sessions.js`. Step kinds available: `brief`, `profile`, `pq`, `learn`, `fix`, `chart`, `titles`, `whatif` and `decide`. Copy an existing step and change its text. The id is free text: no database change is needed. It appears for every learner, and in the admin's list of days for new live sessions.
+Add an object to `SESSIONS` in `js/sessions.js`. Step kinds available: `brief`, `profile`, `pq`, `learn`, `fix`, `chart`, `titles`, `whatif`, `decide`, and for the Intro mission `concept`, `sort`, `order` and `flow` (the workflow playground). Give a mission a `label` (like `'Intro'`) to show that instead of "Day N". Copy an existing step and change its text. The id is free text: no database change is needed. It appears for every learner, and in the admin's list of days for new live sessions.

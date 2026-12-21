@@ -51,6 +51,62 @@ export const PQ_STEPS = {
 /* ---------- Sessions ---------- */
 export const SESSIONS = [
   {
+    id: 'day0-intro', day: 0, label: 'Intro', title: 'From data to decisions',
+    summary: 'What data analytics is for, the steps every analysis follows, and a Power BI playground where you run the whole workflow once.',
+    steps: [
+      { kind: 'concept', t: 'Why analytics', title: 'Data is only useful when it changes a decision',
+        lead: 'Every business collects data. Data analytics turns it into a decision someone can act on. It climbs four steps.',
+        ladder: [
+          { k: 'Data', v: 'Pune, P2, Wed, ₹1,080', note: 'A raw fact. One row in a file.' },
+          { k: 'Information', v: 'Pune sold ₹2,970 of cakes this week', note: 'Facts added up and labelled.' },
+          { k: 'Insight', v: 'Jaipur\'s cake sales grew 55% in three days, faster than any other city', note: 'A pattern that matters to someone.' },
+          { k: 'Decision', v: 'Put the new cake oven where demand is growing', note: 'An action someone can take.' }
+        ],
+        points: ['Data: a raw fact', 'Information: facts added up', 'Insight: a pattern that matters', 'Decision: an action someone takes'],
+        poll: { id: 'd0-insight', q: 'Which of these is an insight?', opts: ['Jaipur sold ₹960 of cakes on Wednesday', 'Jaipur\'s cake sales rose 55% in three days, faster than any city', 'The sales file has 27 rows'], ans: 1,
+          why: 'The first is information and the last is a fact about the file. Only the middle one shows a pattern someone could act on.' } },
+      { kind: 'sort', t: 'Four questions', title: 'Analytics answers four kinds of question',
+        lead: 'Each question needs a different kind of analysis. Sort Meera\'s questions into the four kinds.',
+        groups: ['What happened?', 'Why did it happen?', 'What will happen?', 'What should we do?'],
+        items: [
+          { q: 'How much did we sell last week?', ans: 0 },
+          { q: 'Why didn\'t Chennai\'s total match the bank?', ans: 1 },
+          { q: 'How many cakes will Jaipur sell next week?', ans: 2 },
+          { q: 'Which city should get the new cake oven?', ans: 3 },
+          { q: 'Which product sold the most in Pune?', ans: 0 },
+          { q: 'Why did Pune\'s cake sales jump on Wednesday?', ans: 1 }
+        ],
+        points: ['What happened? (descriptive)', 'Why did it happen? (diagnostic)', 'What will happen? (predictive)', 'What should we do? (prescriptive)'],
+        poll: { id: 'd0-stop', q: 'Where do most business reports stop?', opts: ['What happened?', 'Why did it happen?', 'What will happen?', 'What should we do?'], ans: 0,
+          why: 'Most dashboards only describe the past. An analyst adds value by going on to why, and to what to do about it.' } },
+      { kind: 'order', t: 'The workflow', title: 'Every analysis follows the same seven steps',
+        lead: 'Whatever the tool, an analysis moves through the same stages. Put them in order, then see where each one happens in Power BI.',
+        stages: [
+          { k: 'Ask a clear question', pbi: 'You and the client, before Power BI opens' },
+          { k: 'Get the data', pbi: 'Home › Get data' },
+          { k: 'Clean and shape it', pbi: 'Power Query Editor (Transform data)' },
+          { k: 'Model: connect the tables', pbi: 'Model view, relationships' },
+          { k: 'Calculate: write measures', pbi: 'DAX measures' },
+          { k: 'Visualise', pbi: 'Report view, visuals' },
+          { k: 'Decide and share', pbi: 'Publish to the Power BI Service' }
+        ],
+        start: [5, 2, 0, 6, 3, 1, 4],
+        points: ['1 Ask › 2 Get › 3 Clean › 4 Model › 5 Calculate › 6 Visualise › 7 Decide and share', 'Day 1 of this workshop: steps 2 and 3', 'Day 2: steps 4 and 5', 'Day 3: steps 6 and 7'],
+        poll: { id: 'd0-time', q: 'Which stage usually takes the most time in real projects?', opts: ['Visualise', 'Clean and shape', 'Calculate'], ans: 1,
+          why: 'Analysts often say most of their time goes on getting and cleaning data. That is why Day 1 is all about it.' } },
+      { kind: 'flow', t: 'Playground', title: 'Run the whole workflow once in the Power BI playground',
+        lead: 'Meera has a question. Go from her question to an answer, one Power BI stage at a time. Each stage unlocks the next.',
+        points: ['Ask: which city sells the most cakes?', 'Get data: Sales.xlsx and Products.csv', 'Transform: blank rows, city names, Amount as text', 'Model: link ProductID', 'Report: bar chart of Amount by City, filtered to Cakes', 'Answer: Chennai, but Jaipur is growing fastest'],
+        poll: { id: 'd0-rel', q: 'You filter a chart to Cakes, but the numbers don\'t change. What is the most likely cause?', opts: ['The wrong chart type', 'Products isn\'t connected to Sales in the model', 'The data wasn\'t cleaned'], ans: 1,
+          why: 'A filter on one table only reaches another table through a relationship. No relationship, no filtering.' } },
+      { kind: 'decide', t: 'Your question', title: 'Bring a question of your own',
+        lead: 'Analytics starts with a clear question. Write one from your own work that data could answer. You can come back to it on Day 3.',
+        choiceLabel: 'Area of work', choices: ['Sales', 'Marketing', 'Operations', 'Finance', 'People and HR', 'Something else'],
+        evidenceLabel: 'Data you would need', evidence: ['Excel or CSV files', 'A database', 'An app or website', 'Surveys or forms', 'Not sure yet'],
+        whyLabel: 'Your question, written so data can answer it', riskLabel: 'Which workflow stage do you expect to be hardest, and why?' }
+    ]
+  },
+  {
     id: 'day1-clean', day: 1, title: 'Can we trust this data?',
     summary: 'Clean a messy sales export in Power Query and decide if the numbers are fit for a report.',
     steps: [
@@ -167,3 +223,4 @@ export const SESSIONS = [
 ];
 
 export const sessionById = id => SESSIONS.find(s => s.id === id);
+export const dayName = s => s ? (s.label || 'Day ' + s.day) : 'Day ?';
