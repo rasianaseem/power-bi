@@ -4,9 +4,10 @@ import { BAKERY, MEASURES, CITIES, DAYS, CAKES, PQ_RAW, PQ_WED, PQ_STEPS, dayNam
 import { PRODUCTS, SALES_RAW, SALES_COLS, SOURCES, TRANSFORMS, ERRV, shapeSales, shapeChecks, runVisual, CAKE_TARGET } from './intro.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
 const eng = createEngine(BAKERY, MEASURES);
 
-export const blankProgress = () => ({ step: 0, done: {}, votes: {}, checks: {}, pq: {}, fix: {}, chart: {}, titles: {}, whatif: 0, sort: {}, order: {}, flow: {}, note: null, wrong: [], at: 0 });
+export const blankProgress = () => ({ step: 0, done: {}, votes: {}, checks: {}, pq: {}, fix: {}, chart: {}, titles: {}, whatif: 0, sort: {}, order: {}, flow: {}, rq: {}, quiz: {}, task: {}, note: null, wrong: [], at: 0 });
 
 /* ================= Power Query simulator ================= */
 const ERR = { err: true };
@@ -158,6 +159,77 @@ export function mountPlayer(host, session, o) {
 
   /* ----- step renderers ----- */
   const R = {
+    read(s, i) {
+      const A = P.rq[i] ||= {}, qs = s.blocks.map((b, k) => b.q ? k : -1).filter(k => k >= 0);
+      const qBox = (b, k) => { const v = A[k], q = b.q;
+        return `<div class="box rq" id="rq-${k}"><h3>Check yourself</h3><p>${md(q.q)}</p><div class="opts ${q.col ? 'col' : ''}">${q.opts.map((x, j) => `<button data-rq="${k}" data-j="${j}" class="${v == null ? '' : j === q.ans ? 'right' : v === j ? 'wrong' : ''}">${md(x)}</button>`).join('')}</div>${v != null ? `<p class="fb ${v === q.ans ? 'ok' : 'no'}">${v === q.ans ? 'Right. ' : 'Not quite. '}${md(q.why || '')}</p>` : ''}</div>`; };
+      const block = (b, k) => [
+        b.h ? `<h2>${md(b.h)}</h2>` : '',
+        b.p ? (Array.isArray(b.p) ? b.p : [b.p]).map(x => `<p>${md(x)}</p>`).join('') : '',
+        b.ul ? `<ul>${b.ul.map(x => `<li>${md(x)}</li>`).join('')}</ul>` : '',
+        b.ol ? `<ol>${b.ol.map(x => `<li>${md(x)}</li>`).join('')}</ol>` : '',
+        b.table ? `<div class="scroll"><table><thead><tr>${b.table[0].map(h => `<th>${md(h)}</th>`).join('')}</tr></thead><tbody>${b.table.slice(1).map(r => `<tr>${r.map(c => `<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '',
+        b.code ? `<pre>${esc(b.code)}</pre>` : '',
+        b.tip ? `<div class="tip"><b>${esc(b.tipTitle || 'Tip')}</b> ${md(b.tip)}</div>` : '',
+        b.play ? playHTML('rp', b.play) : '',
+        b.q ? qBox(b, k) : ''
+      ].join('');
+      const n = qs.filter(k => A[k] != null).length;
+      return { html: `<div class="reading">${s.blocks.map(block).join('')}
+        ${qs.length ? `<p class="small" id="rq-n">${n} of ${qs.length} checks answered${n === qs.length ? '. Section complete.' : '.'}</p>` : `<div class="row"><button class="btn em" id="rq-done" ${done(i) ? 'disabled' : ''}>${done(i) ? 'Marked as read ✓' : 'Mark as read'}</button></div>`}
+        ${s.poll ? pollBox(s.poll) : ''}</div>`,
+        bind() {
+          const wire = () => $$('[data-rq]').forEach(b => b.onclick = () => {
+            const k = +b.dataset.rq, j = +b.dataset.j, q = s.blocks[k].q; A[k] = j; if (j !== q.ans) logWrong('rq:' + session.id + ':' + i + ':' + k, q.opts[j]);
+            $('#rq-' + k).outerHTML = qBox(s.blocks[k], k); wire();
+            const m = qs.filter(x => A[x] != null).length; $('#rq-n').textContent = `${m} of ${qs.length} checks answered${m === qs.length ? '. Section complete.' : '.'}`;
+            if (m === qs.length) markDone(i); save();
+          });
+          wire();
+          $('#rq-done')?.addEventListener('click', () => { markDone(i); save(); render(); });
+          if (s.blocks.some(b => b.play)) bindPlay('rp');
+          if (s.poll) bindPoll(s.poll);
+        } };
+    },
+    quiz(s, i) {
+      const Q = P.quiz[i] ||= { a: {}, sub: 0, best: 0, tries: 0 }, n = s.qs.length, need = s.pass || Math.ceil(n * 0.7);
+      const right = k => { const q = s.qs[k], v = Q.a[k]; if (v == null || v === '') return false; return q.opts ? v === q.ans : Math.abs(parseFloat(String(v).replace(/[,₹%\s]/g, '')) - q.ans) <= (q.tol || 0); };
+      const score = s.qs.filter((q, k) => right(k)).length;
+      return { html: `<div class="quiz">${s.qs.map((q, k) => { const v = Q.a[k], r = Q.sub && right(k);
+          return `<div class="box qq ${Q.sub ? (r ? 'em' : 'badq') : ''}"><p><b>${k + 1}.</b> ${md(q.q)}</p>${q.opts
+            ? `<div class="opts ${q.col ? 'col' : ''}">${q.opts.map((x, j) => `<button data-q="${k}" data-j="${j}" ${Q.sub ? 'disabled' : ''} class="${Q.sub ? (j === q.ans ? 'right' : v === j ? 'wrong' : '') : v === j ? 'sel' : ''}">${md(x)}</button>`).join('')}</div>`
+            : `<div class="row"><input class="num" data-qn="${k}" inputmode="decimal" aria-label="Answer to question ${k + 1}" value="${esc(v ?? '')}" ${Q.sub ? 'disabled' : ''}><span>${esc(q.unit || '')}</span></div>`}
+            ${Q.sub ? `<p class="fb ${r ? 'ok' : 'no'}">${r ? 'Right. ' : `Answer: ${q.opts ? md(q.opts[q.ans]) : esc(q.ans)}. `}${md(q.why || '')}</p>` : ''}</div>`; }).join('')}
+        <div class="box ${Q.sub && score >= need ? 'em' : ''}">${Q.sub
+          ? `<h3>You scored ${score} of ${n}</h3><p>${score >= need ? 'Passed. This module is complete.' : `You need ${need} to pass. Read the explanations, then try again.`}</p><button class="btn ${score >= need ? 'ghost' : 'em'}" id="qz-again">Try again</button>`
+          : `<p>Answer all ${n} questions, then submit. You need ${need} of ${n} to pass.${Q.best ? ` Your best so far: ${Q.best}.` : ''}</p><button class="btn em" id="qz-go">Submit answers</button><p class="fb" id="qz-fb" role="status"></p>`}</div></div>`,
+        bind() {
+          $$('[data-q]').forEach(b => b.addEventListener('click', () => { Q.a[+b.dataset.q] = +b.dataset.j; save(); $$(`[data-q="${b.dataset.q}"]`).forEach(x => x.classList.toggle('sel', x === b)); }));
+          $$('[data-qn]').forEach(b => b.addEventListener('input', () => { Q.a[+b.dataset.qn] = b.value; save(); }));
+          $('#qz-go')?.addEventListener('click', () => {
+            const miss = s.qs.filter((q, k) => Q.a[k] == null || Q.a[k] === '').length;
+            if (miss) { const fb = $('#qz-fb'); fb.className = 'fb no'; fb.textContent = `Answer every question first. ${miss} left.`; return; }
+            Q.sub = 1; Q.tries++; const sc = s.qs.filter((q, k) => right(k)).length; Q.best = Math.max(Q.best, sc);
+            s.qs.forEach((q, k) => { if (!right(k)) logWrong('quiz:' + session.id + ':' + k, Q.a[k]); });
+            if (sc >= need) markDone(i); save(); render();
+          });
+          $('#qz-again')?.addEventListener('click', () => { Q.sub = 0; Q.a = {}; save(); render(); });
+        } };
+    },
+    task(s, i) {
+      const T = P.task[i] ||= { ticks: {} }, all = () => s.todo.every((x, k) => T.ticks[k]);
+      const finish = () => { if (all() && (!s.check || P.checks[i]?.ok)) markDone(i); };
+      return { html: `<div class="two"><div><div class="box em"><h3>Do it in Power BI Desktop</h3><p class="small">About ${s.mins || 15} minutes. Tick each step as you finish it.</p>
+          ${s.files ? `<p><b>Files</b></p><div class="files">${s.files.map(f => `<a class="btn ghost" href="data/${encodeURIComponent(f)}" download>⬇ ${esc(f)}</a>`).join('')}</div>` : ''}
+          <ol class="todo">${s.todo.map((x, k) => `<li><label><input type="checkbox" data-tk="${k}" ${T.ticks[k] ? 'checked' : ''}> <span>${md(x)}</span></label></li>`).join('')}</ol>
+          ${s.code ? `<pre>${esc(s.code)}</pre>` : ''}<p class="fb ${done(i) ? 'ok' : ''}" id="tk-fb" role="status">${done(i) ? 'Task complete.' : ''}</p></div></div>
+        <div>${s.check ? checkHTML(s, i) : ''}${s.tips ? `<div class="box"><h3>If you get stuck</h3><ul>${s.tips.map(x => `<li>${md(x)}</li>`).join('')}</ul></div>` : ''}${s.poll ? pollBox(s.poll) : ''}</div></div>`,
+        bind() {
+          $$('[data-tk]').forEach(b => b.addEventListener('change', () => { T.ticks[+b.dataset.tk] = b.checked ? 1 : 0; save(); finish(); if (done(i)) { $('#tk-fb').className = 'fb ok'; $('#tk-fb').textContent = 'Task complete.'; } }));
+          if (s.check) bindCheck(s, i, () => { finish(); if (!done(i)) { const fb = $('#ck-fb'); fb.textContent = 'Correct. Tick every step on the left to finish the task.'; } });
+          if (s.poll) bindPoll(s.poll);
+        } };
+    },
     concept(s, i) {
       return { html: `<div class="ladder">${s.ladder.map((x, k) => `<div class="rung r${k}"><span class="small">${k + 1}. ${esc(x.k)}</span><b>${esc(x.v)}</b><span class="small">${esc(x.note)}</span></div>`).join('')}</div>
         <div class="two"><div>${pollBox(s.poll)}</div><div class="box"><h3>Why it matters</h3><p>A report full of numbers is information. It becomes useful when someone can say "so we should…". In this workshop every task ends with a decision for Meera, owner of Sweet Crumb Bakery.</p></div></div>`,
@@ -167,22 +239,22 @@ export function mountPlayer(host, session, o) {
       const a = P.sort[i] ||= {};
       return { html: `<div class="two"><div>${s.items.map((it, k) => { const v = a[k];
           return `<div class="box sortq"><p><b>${esc(it.q)}</b></p><div class="opts">${s.groups.map((g, j) => `<button data-k="${k}" data-j="${j}" class="${v == null ? '' : j === it.ans ? 'right' : v === j ? 'wrong' : ''}">${esc(g)}</button>`).join('')}</div></div>`; }).join('')}</div>
-        <div><div class="box"><h3>The four kinds</h3><ol class="kinds">${s.groups.map((g, j) => `<li><b>${esc(g)}</b> <span class="small">${['Descriptive: totals, counts, trends', 'Diagnostic: drill down to find causes', 'Predictive: forecasts from past patterns', 'Prescriptive: a recommended action'][j]}</span></li>`).join('')}</ol>
-          <p class="small" id="so-n">${Object.keys(a).filter(k => a[k] === s.items[k].ans).length} of ${s.items.length} sorted correctly.</p></div>${pollBox(s.poll)}</div></div>`,
+        <div><div class="box"><h3>${esc(s.notesTitle || 'The groups')}</h3><ol class="kinds">${s.groups.map((g, j) => `<li><b>${esc(g)}</b> <span class="small">${esc((s.notes || [])[j] || '')}</span></li>`).join('')}</ol>
+          <p class="small" id="so-n">${Object.keys(a).filter(k => a[k] === s.items[k].ans).length} of ${s.items.length} sorted correctly.</p></div>${s.poll ? pollBox(s.poll) : ''}</div></div>`,
         bind() {
           $$('.sortq [data-k]').forEach(b => b.addEventListener('click', () => {
             const k = +b.dataset.k, j = +b.dataset.j; a[k] = j; if (j !== s.items[k].ans) logWrong('sort:' + k, s.groups[j]);
             if (s.items.every((it, n) => a[n] === it.ans)) markDone(i); save(); render();
           }));
-          bindPoll(s.poll);
+          if (s.poll) bindPoll(s.poll);
         } };
     },
     order(s, i) {
       const list = P.order[i] ||= s.start.slice(), ok = list.every((v, k) => v === k);
       return { html: `<div class="two"><div><div class="box ${ok ? 'em' : ''}"><h3>${ok ? 'The analytics workflow' : 'Put the stages in order'}</h3>
           <ol class="applied flow-order">${list.map((v, k) => `<li class="${ok ? 'okrow' : ''}"><span><b>${esc(s.stages[v].k)}</b>${ok ? `<br><span class="small">In Power BI: ${esc(s.stages[v].pbi)}</span>` : ''}</span>${ok ? '' : `<span class="mv"><button data-a="up" data-k="${k}" aria-label="Move up" ${k === 0 ? 'disabled' : ''}>↑</button><button data-a="dn" data-k="${k}" aria-label="Move down" ${k === list.length - 1 ? 'disabled' : ''}>↓</button></span>`}</li>`).join('')}</ol>
-          ${ok ? '<p class="fb ok">Right. This is the path you will follow in the playground next, and across the three days.</p>' : '<div class="row"><button class="btn em" id="or-go">Check order</button></div><p class="fb" id="or-fb" role="status"></p>'}</div></div>
-        <div>${pollBox(s.poll)}<div class="box"><h3>Across the workshop</h3><ul><li><b>Day 1:</b> get and clean data</li><li><b>Day 2:</b> model and calculate</li><li><b>Day 3:</b> visualise, decide and share</li></ul></div></div></div>`,
+          ${ok ? `<p class="fb ok">${esc(s.okText || 'Right.')}</p>` : '<div class="row"><button class="btn em" id="or-go">Check order</button></div><p class="fb" id="or-fb" role="status"></p>'}</div></div>
+        <div>${s.poll ? pollBox(s.poll) : ''}${s.side ? `<div class="box"><h3>${esc(s.side.h)}</h3><ul>${s.side.ul.map(x => `<li>${md(x)}</li>`).join('')}</ul></div>` : ''}</div></div>`,
         bind() {
           if (ok) markDone(i);
           $$('.flow-order [data-a]').forEach(b => b.addEventListener('click', () => {
@@ -191,9 +263,9 @@ export function mountPlayer(host, session, o) {
           $('#or-go')?.addEventListener('click', () => {
             if (list.every((v, k) => v === k)) { markDone(i); save(); render(); return; }
             const wrong = list.filter((v, k) => v !== k).length; logWrong('order', list.join(','));
-            const fb = $('#or-fb'); fb.className = 'fb no'; fb.textContent = `${wrong} stage${wrong === 1 ? ' is' : 's are'} out of place. Hint: you can't clean data you haven't got, and you can't chart a total you haven't calculated.`;
+            const fb = $('#or-fb'); fb.className = 'fb no'; fb.textContent = `${wrong} stage${wrong === 1 ? ' is' : 's are'} out of place. ${s.hint || ''}`;
           });
-          bindPoll(s.poll);
+          if (s.poll) bindPoll(s.poll);
         } };
     },
     flow(s, i) {
@@ -345,8 +417,8 @@ export function mountPlayer(host, session, o) {
         } };
     },
     learn(s, i) {
-      return { html: `<div class="two"><div><pre>${esc(s.code)}</pre>${pollBox(s.poll)}${checkHTML(s, i)}</div>${playHTML('pl', s.play)}</div>`,
-        bind() { bindPoll(s.poll); bindCheck(s, i); bindPlay('pl'); } };
+      return { html: `<div class="two"><div><pre>${esc(s.code)}</pre>${s.poll ? pollBox(s.poll) : ''}${checkHTML(s, i)}</div>${playHTML('pl', s.play)}</div>`,
+        bind() { if (s.poll) bindPoll(s.poll); bindCheck(s, i); bindPlay('pl'); } };
     },
     fix(s, i) {
       const f = P.fix[i] ||= {};
@@ -387,8 +459,8 @@ export function mountPlayer(host, session, o) {
     },
     titles(s, i) {
       return { html: `<div class="two"><div>${s.items.map((it, k) => { const v = P.titles[k];
-          return `<div class="box"><h3>${esc(it.chart)}</h3><p class="small">Pick the better title.</p><div class="opts col">${it.opts.map((x, j) => `<button data-k="${k}" data-j="${j}" class="${v == null ? '' : j === it.ans ? 'right' : v === j ? 'wrong' : ''}">${esc(x)}</button>`).join('')}</div>${v != null ? `<p class="fb ${v === it.ans ? 'ok' : 'no'}">${v === it.ans ? 'Right: it tells Meera what to notice.' : 'The other one states the finding, so Meera gets the point at a glance.'}</p>` : ''}</div>`; }).join('')}</div>
-        <div>${pollBox(s.poll)}<div class="box"><h3>Try it in Desktop</h3><p>Rename every visual on your Day 2 page with an action title. Keep each under ten words and include a number.</p></div></div></div>`,
+          return `<div class="box"><h3>${esc(it.chart)}</h3><p class="small">Pick the better title.</p><div class="opts col">${it.opts.map((x, j) => `<button data-k="${k}" data-j="${j}" class="${v == null ? '' : j === it.ans ? 'right' : v === j ? 'wrong' : ''}">${esc(x)}</button>`).join('')}</div>${v != null ? `<p class="fb ${v === it.ans ? 'ok' : 'no'}">${v === it.ans ? 'Right: it tells the reader what to notice.' : 'The other one states the finding, so the reader gets the point at a glance.'}</p>` : ''}</div>`; }).join('')}</div>
+        <div>${s.poll ? pollBox(s.poll) : ''}<div class="box"><h3>Try it in Desktop</h3><p>${esc(s.desktop || 'Rename every visual on your Day 2 page with an action title. Keep each under ten words and include a number.')}</p></div></div></div>`,
         bind() {
           $$('[data-k][data-j]').forEach(b => b.addEventListener('click', () => {
             const k = +b.dataset.k, j = +b.dataset.j; P.titles[k] = j; if (j !== s.items[k].ans) logWrong('title:' + k, s.items[k].opts[j]);

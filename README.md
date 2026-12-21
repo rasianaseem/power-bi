@@ -72,6 +72,10 @@ Sign out and back in. You'll see **Admin**. From there you can make other traine
 | `js/store.js` | Data layer: Supabase or demo mode |
 | `supabase/schema.sql` | Database tables and security rules |
 
+## How the learning is organised
+
+Each day has five self-study modules, a project (the Sweet Crumb mission) and a day quiz, about 4.75 hours of self-study plus a 90-minute live session. Module content lives in `js/content/day1.js`, `day2.js` and `day3.js`. Step kinds for modules: `read` (lesson sections with inline checks), `quiz` (scored, pass mark), `task` (Power BI Desktop steps with downloadable files from `data/` and an optional number check), plus the playgrounds. Practice files are in `data/`: the small bakery files for Day 1 and a full year (`sales_2026.csv`, `stores.csv`, `products.csv`) for Days 2 and 3.
+
 ## Adding a new learning day
 
 Add an object to `SESSIONS` in `js/sessions.js`. Step kinds available: `brief`, `profile`, `pq`, `learn`, `fix`, `chart`, `titles`, `whatif`, `decide`, and for the Intro mission `concept`, `sort`, `order` and `flow` (the workflow playground). Give a mission a `label` (like `'Intro'`) to show that instead of "Day N". Copy an existing step and change its text. The id is free text: no database change is needed. It appears for every learner, and in the admin's list of days for new live sessions.

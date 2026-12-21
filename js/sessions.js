@@ -1,5 +1,8 @@
 // Workshop content: one session (mission) per day.
 // All data is made up for practice and is the same in every learner's copy.
+import { D1 } from './content/day1.js';
+import { D2 } from './content/day2.js';
+import { D3 } from './content/day3.js';
 
 /* ---------- Shared bakery data ---------- */
 export const CITIES = ['Chennai', 'Pune', 'Jaipur'];
@@ -49,9 +52,9 @@ export const PQ_STEPS = {
 };
 
 /* ---------- Sessions ---------- */
-export const SESSIONS = [
+const BASE = [
   {
-    id: 'day0-intro', day: 0, label: 'Intro', title: 'From data to decisions',
+    id: 'day0-intro', day: 1, kind: 'module', mins: 45, title: 'From data to decisions',
     summary: 'What data analytics is for, the steps every analysis follows, and a Power BI playground where you run the whole workflow once.',
     steps: [
       { kind: 'concept', t: 'Why analytics', title: 'Data is only useful when it changes a decision',
@@ -68,6 +71,7 @@ export const SESSIONS = [
       { kind: 'sort', t: 'Four questions', title: 'Analytics answers four kinds of question',
         lead: 'Each question needs a different kind of analysis. Sort Meera\'s questions into the four kinds.',
         groups: ['What happened?', 'Why did it happen?', 'What will happen?', 'What should we do?'],
+        notesTitle: 'The four kinds', notes: ['Descriptive: totals, counts, trends', 'Diagnostic: drill down to find causes', 'Predictive: forecasts from past patterns', 'Prescriptive: a recommended action'],
         items: [
           { q: 'How much did we sell last week?', ans: 0 },
           { q: 'Why didn\'t Chennai\'s total match the bank?', ans: 1 },
@@ -91,6 +95,9 @@ export const SESSIONS = [
           { k: 'Decide and share', pbi: 'Publish to the Power BI Service' }
         ],
         start: [5, 2, 0, 6, 3, 1, 4],
+        okText: 'Right. This is the path you will follow in the playground next, and across the three days.',
+        hint: 'You can\'t clean data you haven\'t got, and you can\'t chart a total you haven\'t calculated.',
+        side: { h: 'Across the workshop', ul: ['**Day 1:** get and clean data', '**Day 2:** model and calculate', '**Day 3:** visualise, decide and share'] },
         points: ['1 Ask › 2 Get › 3 Clean › 4 Model › 5 Calculate › 6 Visualise › 7 Decide and share', 'Day 1 of this workshop: steps 2 and 3', 'Day 2: steps 4 and 5', 'Day 3: steps 6 and 7'],
         poll: { id: 'd0-time', q: 'Which stage usually takes the most time in real projects?', opts: ['Visualise', 'Clean and shape', 'Calculate'], ans: 1,
           why: 'Analysts often say most of their time goes on getting and cleaning data. That is why Day 1 is all about it.' } },
@@ -107,7 +114,7 @@ export const SESSIONS = [
     ]
   },
   {
-    id: 'day1-clean', day: 1, title: 'Can we trust this data?',
+    id: 'day1-clean', day: 1, kind: 'project', mins: 50, title: 'Can we trust this data?',
     summary: 'Clean a messy sales export in Power Query and decide if the numbers are fit for a report.',
     steps: [
       { kind: 'brief', t: 'The brief', title: 'Can we trust this data?',
@@ -138,7 +145,7 @@ export const SESSIONS = [
     ]
   },
   {
-    id: 'day2-dax', day: 2, title: 'Which city gets the new cake oven?',
+    id: 'day2-dax', day: 2, kind: 'project', mins: 50, title: 'Which city gets the new cake oven?',
     summary: 'Write DAX measures, repair a broken one, and recommend where to put a ₹4 lakh oven.',
     steps: [
       { kind: 'brief', t: 'The brief', title: 'Which city gets the new cake oven?',
@@ -180,7 +187,7 @@ export const SESSIONS = [
     ]
   },
   {
-    id: 'day3-story', day: 3, title: 'Show Meera the answer',
+    id: 'day3-story', day: 3, kind: 'project', mins: 70, title: 'Show Meera the answer',
     summary: 'Choose the right visuals, write titles that state the finding, test a price change, and present your recommendation.',
     steps: [
       { kind: 'brief', t: 'The brief', title: 'Show Meera the answer on one page',
@@ -222,5 +229,18 @@ export const SESSIONS = [
   }
 ];
 
+const base = id => BASE.find(s => s.id === id);
+const numbered = (day, list) => list.map((m, k) => Object.assign(m, { day, n: k + 1, kind: m.kind || 'module' }));
+export const SESSIONS = [
+  ...numbered(1, [base('day0-intro'), ...D1.modules]), base('day1-clean'), Object.assign(D1.quiz, { day: 1, kind: 'quiz' }),
+  ...numbered(2, D2.modules), base('day2-dax'), Object.assign(D2.quiz, { day: 2, kind: 'quiz' }),
+  ...numbered(3, D3.modules), base('day3-story'), Object.assign(D3.quiz, { day: 3, kind: 'quiz' })
+];
+export const DAY_META = {
+  1: { title: 'Get and clean data', live: 'Live session: 90 minutes' },
+  2: { title: 'Model and calculate', live: 'Live session: 90 minutes' },
+  3: { title: 'Visualise and share', live: 'Live session and showcase: 90 minutes' }
+};
 export const sessionById = id => SESSIONS.find(s => s.id === id);
-export const dayName = s => s ? (s.label || 'Day ' + s.day) : 'Day ?';
+export const kindName = s => s.kind === 'project' ? 'Project' : s.kind === 'quiz' ? 'Day quiz' : 'Module ' + s.n;
+export const dayName = s => s ? `Day ${s.day} · ${kindName(s)}` : 'Day ?';

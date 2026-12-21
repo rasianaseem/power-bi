@@ -1,5 +1,5 @@
 import { store } from './store.js';
-import { SESSIONS, sessionById, dayName } from './sessions.js';
+import { SESSIONS, sessionById, dayName, kindName, DAY_META } from './sessions.js';
 import { mountPlayer, esc, progressSummary } from './player.js';
 import { WORKSHOP_TITLE, SUPABASE_URL } from './config.js';
 
@@ -63,13 +63,22 @@ const when = iso => { if (!iso) return 'Time to be confirmed'; const d = new Dat
 async function homeView() {
   app.innerHTML = `<div class="wrap"><h1>Hi ${esc(me.name.split(' ')[0])}</h1><p class="lead">All three days of learning are open to you. Work through them at your own pace. Live sessions appear below when your trainer adds you.</p>
     <h2>Live sessions</h2><div id="lives"><p class="small">Loading…</p></div>
-    <h2>Learning</h2><div class="cards" id="cards"><p class="small">Loading…</p></div></div>`;
+    <h2>Learning</h2><div id="cards"><p class="small">Loading…</p></div></div>`;
   const paintLearning = async () => {
-    const prog = await Promise.all(SESSIONS.map(s => store.getProgress(s.id).catch(() => null)));
+    const all = await store.allProgress().catch(() => []);
     if (!$('#cards')) return;
-    $('#cards').innerHTML = SESSIONS.map((s, k) => { const p = progressSummary(s, prog[k]);
-      return `<a class="scard" href="#m-${s.id}"><span class="day">${dayName(s)}</span><h2>${esc(s.title)}</h2><p>${esc(s.summary)}</p>
-        <div class="meter"><i style="width:${p.n / p.of * 100}%"></i></div><span class="small">${p.n ? `${p.n} of ${p.of} steps done` : 'Not started'}</span></a>`; }).join('');
+    const mine = Object.fromEntries(all.filter(x => x.user_id === me.id).map(x => [x.session_id, x.data]));
+    $('#cards').innerHTML = [1, 2, 3].map(d => {
+      const list = SESSIONS.filter(s => s.day === d), mins = list.reduce((a, s) => a + (s.mins || 0), 0);
+      const steps = list.reduce((a, s) => a + s.steps.length, 0), doneN = list.reduce((a, s) => a + progressSummary(s, mine[s.id]).n, 0);
+      const firstOpen = list.find(s => progressSummary(s, mine[s.id]).n < s.steps.length);
+      return `<section class="dayblock"><div class="dayhead"><div><span class="day">Day ${d}</span><h2>${esc(DAY_META[d].title)}</h2>
+          <p class="small">${list.length - 2} modules, a project and a quiz · about ${Math.round(mins / 6) / 10} h of self-study · ${esc(DAY_META[d].live)}</p></div>
+          <div class="dayprog"><div class="meter"><i style="width:${doneN / steps * 100}%"></i></div><span class="small">${doneN} of ${steps} steps done</span>${firstOpen ? `<a class="btn em" href="#m-${firstOpen.id}">${doneN ? 'Continue' : 'Start'}</a>` : '<span class="livebadge static">Complete</span>'}</div></div>
+        <div class="mods">${list.map(s => { const p = progressSummary(s, mine[s.id]);
+          return `<a class="mod ${p.n >= p.of ? 'done' : ''}" href="#m-${s.id}"><span class="badge ${s.kind}">${esc(kindName(s))}</span><span class="mt"><b>${esc(s.title)}</b><span class="small">${esc(s.summary)}</span></span>
+            <span class="mm"><span class="small">${s.mins} min</span><span class="meter"><i style="width:${p.n / p.of * 100}%"></i></span><span class="small">${p.n >= p.of ? '✓ Done' : p.n ? `${p.n}/${p.of}` : ''}</span></span></a>`; }).join('')}</div></section>`;
+    }).join('');
   };
   const paintLives = async () => {
     if (!$('#lives')) return;
@@ -108,7 +117,7 @@ async function missionView(ref) {
     progress,
     save: d => { pending = d; clearTimeout(saveT); saveT = setTimeout(flush, 700); },
     vote: (pid, j) => { const a = active(); if (a) store.vote(a.l.id, pid, j).catch(() => {}); },
-    otherVote: async pid => { for (const x of SESSIONS) { const p = await store.getProgress(x.id).catch(() => null); if (p && p.votes && p.votes[pid] != null) return p.votes[pid]; } return null; },
+    otherVote: async pid => { for (const x of SESSIONS.filter(x => x.kind === 'project')) { const p = await store.getProgress(x.id).catch(() => null); if (p && p.votes && p.votes[pid] != null) return p.votes[pid]; } return null; },
     onStep: () => paintLive()
   });
   if (jump != null && !isNaN(+jump)) player.goto(+jump);
@@ -135,14 +144,14 @@ async function adminView() {
     <h2>New live session</h2>
     <form class="newlive" id="nl" novalidate>
       <div><label for="nl-t">Title</label><input id="nl-t" placeholder="e.g. Batch A, Day 1 live" maxlength="80"></div>
-      <div><label for="nl-m">Learning day</label><select id="nl-m">${SESSIONS.map(s => `<option value="${s.id}">${dayName(s)}: ${esc(s.title)}</option>`).join('')}</select></div>
+      <div><label for="nl-m">Module</label><select id="nl-m">${[1, 2, 3].map(d => `<optgroup label="Day ${d}: ${esc(DAY_META[d].title)}">${SESSIONS.filter(s => s.day === d).map(s => `<option value="${s.id}">${esc(kindName(s))}: ${esc(s.title)}</option>`).join('')}</optgroup>`).join('')}</select></div>
       <div><label for="nl-w">Date and time</label><input id="nl-w" type="datetime-local"></div>
       <div><button class="btn em" type="submit">Create</button></div>
     </form><p class="fb no" id="nl-err" role="alert"></p>
     <h2>Live sessions</h2><div class="cards" id="ad-s"></div>
     <div class="row between"><h2>Learners</h2>${store.mode === 'demo' ? '<button class="btn ghost" id="ad-sample">Add 3 sample learners</button>' : ''}</div>
     <div id="ad-l"><p class="small">Loading…</p></div>
-    <h2>Learning content</h2><div class="row">${SESSIONS.map(s => `<a class="btn ghost" href="#m-${s.id}">Preview ${dayName(s)}</a>`).join('')}</div></div>`;
+    <h2>Learning content</h2>${[1, 2, 3].map(d => `<p><b>Day ${d}:</b> ${SESSIONS.filter(s => s.day === d).map(s => `<a href="#m-${s.id}">${esc(kindName(s))}</a>`).join(' · ')}</p>`).join('')}</div>`;
   const paint = async () => {
     if (!$('#ad-l')) return;
     let people = [], asg = [], prog = [], lives = [];
@@ -159,7 +168,7 @@ async function adminView() {
     $('#ad-l').innerHTML = people.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Role</th><th>Learning progress</th>${lives.map(l => `<th>${esc(l.title)}</th>`).join('')}</tr></thead><tbody>
       ${people.map(p => `<tr><td>${esc(p.name)}${p.id === me.id ? ' (you)' : ''}<br><span class="small">${esc(p.email)}</span></td>
         <td><select data-role="${esc(p.id)}" aria-label="Role for ${esc(p.name)}" ${p.id === me.id ? 'disabled' : ''}><option value="learner" ${p.role !== 'admin' ? 'selected' : ''}>Learner</option><option value="admin" ${p.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
-        <td class="small">${SESSIONS.map(s => `${s.label || 'D' + s.day} ${prg(p.id, s.id)}/${s.steps.length}`).join(' · ')}</td>
+        <td class="small">${[1, 2, 3].map(d => { const l = SESSIONS.filter(s => s.day === d); return `Day ${d}: ${l.reduce((a, s) => a + prg(p.id, s.id), 0)}/${l.reduce((a, s) => a + s.steps.length, 0)}`; }).join(' · ')}</td>
         ${lives.map(l => p.role === 'admin' ? '<td class="small">Presenter</td>' : `<td><label class="tick"><input type="checkbox" data-u="${esc(p.id)}" data-s="${esc(l.id)}" ${has(p.id, l.id) ? 'checked' : ''}> ${has(p.id, l.id) ? 'Added' : 'Add'}</label></td>`).join('')}</tr>`).join('')}
       </tbody></table></div>` : '<div class="empty"><p>No one has signed up yet. Share this page\'s link so learners can create an account.</p></div>';
     $$('[data-u]').forEach(c => c.addEventListener('change', async () => { c.disabled = true; try { await store.setAssigned(c.dataset.u, c.dataset.s, c.checked); toast(c.checked ? 'Added. The learner sees this live session now.' : 'Removed from the live session.'); } catch (e) { toast(e.message); } paint(); }));
@@ -200,6 +209,10 @@ async function presentView(liveId) {
     let html = `<h1>${esc(st.title)}</h1><p class="lead">${esc(st.lead)}</p>`;
     if (st.message) html += `<blockquote>"${esc(st.message)}"<cite>${esc(st.from)}</cite></blockquote>`;
     if (st.code) html += `<pre class="big">${esc(st.code)}</pre>`;
+    if (st.blocks) html += `<ul class="points">${st.blocks.filter(b => b.h).map(b => `<li>${esc(b.h)}</li>`).join('')}</ul>${st.blocks.filter(b => b.q).map(b => `<p class="lead">Ask the room: ${esc(b.q.q.replace(/[*`]/g, ''))}</p>`).slice(0, 2).join('')}`;
+    if (st.todo) html += `<ol class="points">${st.todo.map(x => `<li>${esc(x.replace(/[*`]/g, ''))}</li>`).join('')}</ol>`;
+    if (st.kind === 'quiz') html += `<p class="lead">Learners take this quiz on their own: ${st.qs.length} questions, pass mark ${st.pass || Math.ceil(st.qs.length * 0.7)}.</p>`;
+    if (st.kind === 'sort' && !st.points) html += `<ul class="points">${st.items.map(x => `<li>${esc(x.q)}</li>`).join('')}</ul>`;
     if (st.ladder) html += `<div class="ladder">${st.ladder.map((x, k) => `<div class="rung r${k}"><span class="small">${k + 1}. ${esc(x.k)}</span><b>${esc(x.v)}</b></div>`).join('')}</div>`;
     else if (st.points) html += `<ul class="points">${st.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     const tryIt = `#m-${s.id}~${live.step ?? 0}`;

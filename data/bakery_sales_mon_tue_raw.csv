@@ -1,0 +1,24 @@
+﻿Sweet Crumb Bakery: sales export,,,,
+Day,City,Category,Amount,Qty
+Mon,Chennai,Bread,₹800,20
+Tue,CHENNAI ,bread,₹810,20
+Mon,Chenai,Cakes,"₹1,250",13
+Tue,Chennai,Cakes,"₹1,240",13
+Tue,Chennai,Cakes,"₹1,240",13
+Mon,CHENNAI ,Drinks,₹600,20
+Tue,Chenai,drinks,₹620,21
+,,,,
+Mon,Pune,Bread,₹700,18
+Tue, pune,Bread,₹720,18
+Mon,Pune,Cakes,₹900,9
+Tue,Pune,cakes,₹990,10
+Mon, pune,Drinks,₹720,24
+Mon, pune,Drinks,₹720,24
+Tue,Pune,Drinks,₹700,23
+Mon,Jaipur,Bread,₹540,14
+,,,,
+Tue,jaipur ,bread,₹560,14
+Mon,Jaipur,Cakes,₹620,7
+Tue,Jaipur,Cakes,₹780,8
+Mon,jaipur ,Drinks,₹430,14
+Tue,Jaipur,drinks,₹440,15

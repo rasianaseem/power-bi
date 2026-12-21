@@ -222,3 +222,28 @@ pre.big{font-size:clamp(15px,1.6vw,20px);max-width:900px}
 @media (max-width:860px){.pq-main{grid-template-columns:1fr}}
 .ty{font-size:11px;color:var(--emd);font-weight:700;margin-right:2px}
 .autocheck{margin-top:10px}
+
+/* Day and module list */
+.dayblock{margin:18px 0 34px}
+.dayhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;align-items:flex-end;border-bottom:1.5px solid var(--line);padding-bottom:12px;margin-bottom:10px}
+.dayhead h2{margin:2px 0 4px;font-size:26px}.dayhead p{margin:0}
+.dayprog{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:260px}.dayprog .meter{width:140px}
+.mods{display:flex;flex-direction:column;gap:8px}
+.mod{display:grid;grid-template-columns:110px minmax(0,1fr) 150px;gap:14px;align-items:center;padding:12px 16px;border:1.5px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;background:var(--bg)}
+.mod:hover{border-color:var(--em)}
+.mod.done{background:var(--card)}
+.mod .mt{display:flex;flex-direction:column;gap:2px}.mod .mt b{font-size:16.5px}
+.mod .mm{display:flex;flex-direction:column;gap:4px;align-items:flex-end}.mod .mm .meter{width:100%}
+.badge{font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);justify-self:start;white-space:nowrap}
+.badge.project{background:var(--pink);color:var(--pinkink);border-color:transparent}
+.badge.quiz{background:var(--ink);color:var(--bg);border-color:transparent}
+@media (max-width:700px){.mod{grid-template-columns:1fr}.mod .mm{align-items:flex-start}}
+/* Reading, tasks and quizzes */
+.reading{max-width:860px}.reading h2:first-child{margin-top:0}
+.reading table{margin:8px 0 14px}
+.tip{border-left:4px solid var(--em);background:var(--card);padding:12px 16px;border-radius:0 10px 10px 0;margin:12px 0;max-width:72ch}
+.rq{margin:16px 0}
+.todo{padding-left:22px}.todo li{margin:8px 0;max-width:none}.todo label{display:flex;gap:10px;align-items:flex-start;font-weight:400;cursor:pointer}.todo input{width:20px;height:20px;margin-top:3px;accent-color:var(--em);flex:none}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.files .btn{min-height:40px;font-size:14.5px}
+.quiz{max-width:860px}.qq{margin:12px 0}.qq p{margin:0 0 6px}.qq.badq{border-color:var(--bad)}
+.stage .points li{margin:4px 0}
