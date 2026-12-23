@@ -8,8 +8,8 @@ def w(path,hdr,rows):
 # CSE: app usage
 feat=[('F1','Login','Account'),('F2','Profile','Account'),('F3','Search','Shopping'),('F4','Cart','Shopping'),('F5','Payment','Shopping'),('F6','Notifications','Engagement')]
 dev=[('D1','Android phone','Mobile'),('D2','iPhone','Mobile'),('D3','Desktop browser','Web'),('D4','Tablet','Mobile')]
-w(O+'cse/features.csv',['FeatureID','Feature','Module'],feat)
-w(O+'cse/devices.csv',['DeviceID','Device','Platform'],dev)
+w(O+'shopping_app_health/features.csv',['FeatureID','Feature','Module'],feat)
+w(O+'shopping_app_health/devices.csv',['DeviceID','Device','Platform'],dev)
 fb={'F1':900,'F2':150,'F3':700,'F4':400,'F5':250,'F6':300}
 db={'D1':0.45,'D2':0.25,'D3':0.22,'D4':0.08}
 er={'F1':0.010,'F2':0.006,'F3':0.008,'F4':0.012,'F5':0.020,'F6':0.005}
@@ -25,12 +25,12 @@ for d in days:
             if f=='F5' and de=='D1' and d.month==8: r*=6   # buggy Android release in August
             e=sum(1 for _ in range(0)) or round(s*r*random.uniform(.6,1.4))
             rows.append([d.isoformat(),f,de,s,e])
-w(O+'cse/app_usage_2026.csv',['Date','FeatureID','DeviceID','Sessions','Errors'],rows)
+w(O+'shopping_app_health/app_usage_2026.csv',['Date','FeatureID','DeviceID','Sessions','Errors'],rows)
 # Zoology: wildlife survey
 sp=[('S1','Great Hornbill','Bird','Vulnerable'),('S2','Malabar Pied Hornbill','Bird','Near threatened'),('S3','Indian Peafowl','Bird','Least concern'),('S4','Asian Elephant','Mammal','Endangered'),('S5','Gaur','Mammal','Vulnerable'),('S6','Lion-tailed Macaque','Mammal','Endangered'),('S7','King Cobra','Reptile','Vulnerable'),('S8','Mugger Crocodile','Reptile','Vulnerable')]
 site=[('L1','Anamalai','Evergreen forest','Tamil Nadu'),('L2','Silent Valley','Evergreen forest','Kerala'),('L3','Bandipur','Dry deciduous forest','Karnataka'),('L4','Dandeli','Moist deciduous forest','Karnataka'),('L5','Periyar','Wetland and forest','Kerala')]
-w(O+'zoology/species.csv',['SpeciesID','Species','Group','IUCNStatus'],sp)
-w(O+'zoology/sites.csv',['SiteID','Site','Habitat','State'],site)
+w(O+'wildlife_survey/species.csv',['SpeciesID','Species','Group','IUCNStatus'],sp)
+w(O+'wildlife_survey/sites.csv',['SiteID','Site','Habitat','State'],site)
 # base mean count per survey by site x species
 base={}
 pref={'S1':{'L1':4,'L2':3,'L4':6,'L5':2,'L3':.5},'S2':{'L4':7,'L1':2,'L5':3,'L2':1,'L3':.5},'S3':{'L3':9,'L4':3,'L5':4,'L1':2,'L2':1},
@@ -53,12 +53,12 @@ for d in days:
                 if p<L: break
                 k+=1
             if k>0: rows.append([d.isoformat(),s,l,k,random.choice([2,2,3,3,3,4])])
-w(O+'zoology/sightings_2026.csv',['Date','SpeciesID','SiteID','AnimalsSeen','Observers'],rows)
+w(O+'wildlife_survey/sightings_2026.csv',['Date','SpeciesID','SiteID','AnimalsSeen','Observers'],rows)
 # Physics: solar panel test stations
 pan=[('P1','Monocrystalline',22.0),('P2','Polycrystalline',18.5),('P3','Thin film',13.0)]
 stn=[('T1','Jodhpur','Rajasthan',26.3),('T2','Pune','Maharashtra',18.5),('T3','Chennai','Tamil Nadu',13.1),('T4','Shillong','Meghalaya',25.6)]
-w(O+'physics/panels.csv',['PanelID','PanelType','EfficiencyPct'],pan)
-w(O+'physics/stations.csv',['StationID','City','State','Latitude'],stn)
+w(O+'solar_panel_performance/panels.csv',['PanelID','PanelType','EfficiencyPct'],pan)
+w(O+'solar_panel_performance/stations.csv',['StationID','City','State','Latitude'],stn)
 sun={'T1':6.4,'T2':5.6,'T3':5.4,'T4':4.4}
 monsoon={'T1':0.85,'T2':0.55,'T3':0.9,'T4':0.5}
 rows=[]
@@ -74,4 +74,4 @@ for d in days:
             loss=1-0.004*max(0,ptemp-25)*(0.6 if p=='P3' else 1)
             kwh=round(sh*1.6*eff/100*loss*10,2)  # 10 m2 array
             rows.append([d.isoformat(),p,t,kwh,round(sh,1),round(ptemp,1)])
-w(O+'physics/solar_readings_2026.csv',['Date','PanelID','StationID','EnergyKWh','SunHours','PanelTempC'],rows)
+w(O+'solar_panel_performance/solar_readings_2026.csv',['Date','PanelID','StationID','EnergyKWh','SunHours','PanelTempC'],rows)
