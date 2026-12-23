@@ -1,0 +1,7 @@
+FeatureID,Feature,Module
+F1,Login,Account
+F2,Profile,Account
+F3,Search,Shopping
+F4,Cart,Shopping
+F5,Payment,Shopping
+F6,Notifications,Engagement
