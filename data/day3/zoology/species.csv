@@ -1,0 +1,9 @@
+SpeciesID,Species,Group,IUCNStatus
+S1,Great Hornbill,Bird,Vulnerable
+S2,Malabar Pied Hornbill,Bird,Near threatened
+S3,Indian Peafowl,Bird,Least concern
+S4,Asian Elephant,Mammal,Endangered
+S5,Gaur,Mammal,Vulnerable
+S6,Lion-tailed Macaque,Mammal,Endangered
+S7,King Cobra,Reptile,Vulnerable
+S8,Mugger Crocodile,Reptile,Vulnerable
